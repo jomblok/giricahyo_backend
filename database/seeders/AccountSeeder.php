@@ -18,6 +18,7 @@ class AccountSeeder extends Seeder
         //   admin  → admin123
         //   petani → petani123
         //   buyer  → buyer123
+        //   kopdes → kopdes123
         // Minta pengguna ganti password setelah login pertama kali.
 
         DB::table('accounts')->insert([
@@ -41,6 +42,8 @@ class AccountSeeder extends Seeder
             ['id' => 'ACC006', 'email' => 'ngatinem@giricahyo.id',  'password' => Hash::make('petani123'), 'role' => 'farmer', 'name' => 'Bu Ngatinem',        'linked_id' => 'F005', 'deactivated' => false, 'created_at' => $now, 'updated_at' => $now],
             ['id' => 'ACC007', 'email' => 'sumarni@giricahyo.id',   'password' => Hash::make('petani123'), 'role' => 'farmer', 'name' => 'Bu Sumarni',         'linked_id' => 'F007', 'deactivated' => false, 'created_at' => $now, 'updated_at' => $now],
             ['id' => 'ACC008', 'email' => 'wagiman@giricahyo.id',   'password' => Hash::make('petani123'), 'role' => 'farmer', 'name' => 'Pak Wagiman',        'linked_id' => 'F008', 'deactivated' => false, 'created_at' => $now, 'updated_at' => $now],
+            // Kopdes — penginput data lapangan; admin (GJR) hanya memantau & memutuskan
+            ['id' => 'ACC010', 'email' => 'kopdes@giricahyo.id',    'password' => Hash::make('kopdes123'), 'role' => 'kopdes', 'name' => 'Koperasi Desa Giricahyo', 'linked_id' => null,   'deactivated' => false, 'created_at' => $now, 'updated_at' => $now],
             // Buyer
             ['id' => 'ACC009', 'email' => 'buyer@giricahyo.id',     'password' => Hash::make('buyer123'),  'role' => 'buyer',  'name' => 'PT Hijau Lestari',   'linked_id' => 'B001', 'deactivated' => false, 'created_at' => $now, 'updated_at' => $now],
         ]);

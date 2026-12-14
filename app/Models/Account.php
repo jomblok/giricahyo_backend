@@ -38,6 +38,13 @@ class Account extends Authenticatable implements JWTSubject
         ];
     }
 
+    // Pengelola = pihak yang boleh MELIHAT seluruh data (admin GJR + kopdes).
+    // Hak menulis dibedakan lewat middleware route, bukan lewat helper ini.
+    public function isPengelola(): bool
+    {
+        return in_array($this->role, ['admin', 'kopdes'], true);
+    }
+
     // ── Relasi ───────────────────────────────────────────────────────────────
     public function farmer(): BelongsTo
     {

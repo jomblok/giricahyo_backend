@@ -13,7 +13,7 @@ class TreeAdoption extends Model
     protected $casts = [
         'price'       => 'decimal:2',
         'verified_at' => 'datetime',
-        'expires_at'  => 'date',
+        'expires_at'  => 'date:Y-m-d',   // tanggal kalender murni: tanpa ini terserialisasi ISO-UTC dan bergeser sehari
     ];
 
     public function tree(): BelongsTo { return $this->belongsTo(Tree::class, 'tree_id'); }

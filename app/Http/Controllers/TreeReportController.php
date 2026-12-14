@@ -14,6 +14,7 @@ use App\Support\PhotoStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Laporan lapangan petani dan antrean verifikasinya.
@@ -28,7 +29,7 @@ class TreeReportController extends Controller
     /**
      * GET /api/reports
      *
-     * Admin melihat seluruh antrean; petani hanya melihat laporannya sendiri.
+     * Pengelola (kopdes & admin) melihat seluruh antrean; petani hanya melihat laporannya sendiri.
      *
      * Pembatasan ini memakai DAFTAR-PUTIH, bukan daftar-hitam — pola yang sama
      * dengan FarmerController::show(). Bentuk "kalau petani, saring" akan
@@ -38,10 +39,19 @@ class TreeReportController extends Controller
     {
         $account = $request->attributes->get('account');
 
-        $query = TreeReport::with(['farmer:id,name', 'tree:id,species,farmer_id']);
+        // Foto format lama (data URI base64 utuh) TIDAK ikut daftar: 20 laporan
+        // berfoto pernah menghasilkan balasan 5,5 MB. Barisnya tetap dikirim
+        // dengan foto_lama = true; fotonya diambil satu per satu lewat
+        // GET /reports/{id}.
+        $query = TreeReport::query()
+            ->select(['id', 'type', 'tree_id', 'farmer_id', 'payload', 'note', 'status',
+                      'review_note', 'reviewed_by', 'reviewed_at', 'created_at', 'updated_at'])
+            ->selectRaw("CASE WHEN photo_url LIKE 'data:%' THEN NULL ELSE photo_url END AS photo_url")
+            ->selectRaw("COALESCE(photo_url LIKE 'data:%', 0) AS foto_lama")
+            ->with(['farmer:id,name', 'tree:id,species,farmer_id']);
 
-        if ($account->role === 'admin') {
-            // Antrean admin: yang menunggu selalu di atas, terlama dulu —
+        if ($account->isPengelola()) {
+            // Antrean pengelola: yang menunggu selalu di atas, terlama dulu —
             // lihat alasan urutannya di scope TreeReport::menunggu().
             $query->orderByRaw("FIELD(status,'menunggu','disetujui','ditolak')")
                   ->orderBy('created_at');
@@ -60,6 +70,25 @@ class TreeReportController extends Controller
             'reports'  => $query->limit(200)->get(),
             'menunggu' => TreeReport::where('status', 'menunggu')->count(),
         ]);
+    }
+
+    /**
+     * GET /api/reports/{id} — satu laporan LENGKAP, termasuk foto format lama
+     * yang sengaja dikecualikan dari index(). Aturan aksesnya sama dengan index().
+     */
+    public function show(Request $request, int $id): JsonResponse
+    {
+        $account = $request->attributes->get('account');
+        $report  = TreeReport::with(['farmer:id,name', 'tree:id,species,farmer_id'])->findOrFail($id);
+
+        $boleh = $account->isPengelola()
+              || ($account->role === 'farmer' && $report->farmer_id === $account->linked_id);
+
+        if (! $boleh) {
+            return response()->json(['message' => 'Anda tidak boleh melihat laporan ini.'], 403);
+        }
+
+        return response()->json(['report' => $report]);
     }
 
     /**
@@ -122,7 +151,7 @@ class TreeReportController extends Controller
         if ($menggantung >= 20) {
             return response()->json([
                 'message' => "Anda punya {$menggantung} laporan yang masih menunggu diverifikasi. "
-                    . 'Tunggu admin meninjau sebagian dulu sebelum mengirim laporan baru.',
+                    . 'Tunggu kopdes meninjau sebagian dulu sebelum mengirim laporan baru.',
             ], 429);
         }
 
@@ -168,21 +197,32 @@ class TreeReportController extends Controller
 
         if ($sudahAda) {
             return response()->json([
-                'message' => "Laporan untuk pohon {$tree->id} masih menunggu verifikasi admin. Tunggu hasilnya dulu sebelum mengirim laporan baru.",
+                'message' => "Laporan untuk pohon {$tree->id} masih menunggu verifikasi kopdes. Tunggu hasilnya dulu sebelum mengirim laporan baru.",
             ], 422);
         }
 
-        $report = TreeReport::create([
-            'type'      => 'kondisi',
-            'tree_id'   => $tree->id,
-            'farmer_id' => $account->linked_id,
-            'payload'   => ['health_status' => $request->health_status],
-            'note'      => $request->note,
-            'photo_url' => $request->photo_url,
-            'status'    => 'menunggu',
-        ]);
+        // Disimpan SETELAH semua pemeriksaan di atas, supaya laporan yang
+        // ditolak tidak sempat menulis berkas.
+        $foto = $this->simpanFoto($request, $tree->id);
 
-        Notification::kirimKeAdmin(
+        try {
+            $report = TreeReport::create([
+                'type'      => 'kondisi',
+                'tree_id'   => $tree->id,
+                'farmer_id' => $account->linked_id,
+                'payload'   => ['health_status' => $request->health_status],
+                'note'      => $request->note,
+                'photo_url' => $foto,
+                'status'    => 'menunggu',
+            ]);
+        } catch (\Throwable $e) {
+            PhotoStorage::hapus($foto);   // jangan tinggalkan berkas yatim
+            throw $e;
+        }
+
+        // Yang memverifikasi laporan lapangan adalah kopdes, bukan admin GJR.
+        Notification::kirimKeRole(
+            'kopdes',
             'laporan_masuk',
             'Laporan kondisi pohon',
             "{$account->name} melaporkan pohon {$tree->id} berkondisi {$request->health_status}.",
@@ -190,7 +230,7 @@ class TreeReportController extends Controller
         );
 
         return response()->json([
-            'message' => 'Laporan terkirim. Admin akan memverifikasinya.',
+            'message' => 'Laporan terkirim. Kopdes akan memverifikasinya.',
             'report'  => $report,
         ], 201);
     }
@@ -218,28 +258,38 @@ class TreeReportController extends Controller
         // sudah berisi 26 jenis beserta nilainya.
         $species = Species::where('name', $request->species)->first();
 
-        $report = TreeReport::create([
-            'type'      => 'pohon_baru',
-            'tree_id'   => null,
-            'farmer_id' => $account->linked_id,
-            'payload'   => [
-                'species'      => $request->species,
-                'dbh_cm'       => (float) $request->dbh_cm,
-                'height_m'     => (float) $request->height_m,
-                'latitude'     => (float) $request->latitude,
-                'longitude'    => (float) $request->longitude,
-                'planted_date' => $request->planted_date,
-                // NULL kalau jenisnya belum ada di katalog — admin yang
-                // mengisinya saat verifikasi, karena dialah yang punya akses
-                // ke tabel rujukan kerapatan kayu.
-                'density_rho'  => $species?->density_rho,
-            ],
-            'note'      => $request->note,
-            'photo_url' => $request->photo_url,
-            'status'    => 'menunggu',
-        ]);
+        // Pohonnya belum punya ID, jadi nama berkas memakai penanda "baru-{petani}".
+        $foto = $this->simpanFoto($request, 'baru-' . $account->linked_id);
 
-        Notification::kirimKeAdmin(
+        try {
+            $report = TreeReport::create([
+                'type'      => 'pohon_baru',
+                'tree_id'   => null,
+                'farmer_id' => $account->linked_id,
+                'payload'   => [
+                    'species'      => $request->species,
+                    'dbh_cm'       => (float) $request->dbh_cm,
+                    'height_m'     => (float) $request->height_m,
+                    'latitude'     => (float) $request->latitude,
+                    'longitude'    => (float) $request->longitude,
+                    'planted_date' => $request->planted_date,
+                    // NULL kalau jenisnya belum ada di katalog — admin yang
+                    // mengisinya saat verifikasi, karena dialah yang punya akses
+                    // ke tabel rujukan kerapatan kayu.
+                    'density_rho'  => $species?->density_rho,
+                ],
+                'note'      => $request->note,
+                'photo_url' => $foto,
+                'status'    => 'menunggu',
+            ]);
+        } catch (\Throwable $e) {
+            PhotoStorage::hapus($foto);   // jangan tinggalkan berkas yatim
+            throw $e;
+        }
+
+        // Yang memverifikasi laporan lapangan adalah kopdes, bukan admin GJR.
+        Notification::kirimKeRole(
+            'kopdes',
             'laporan_masuk',
             'Pendaftaran pohon baru',
             "{$account->name} mendaftarkan pohon {$request->species} baru dari lapangan.",
@@ -247,13 +297,19 @@ class TreeReportController extends Controller
         );
 
         return response()->json([
-            'message' => 'Pohon baru diajukan. Admin akan memverifikasi sebelum masuk ke sistem.',
+            'message' => 'Pohon baru diajukan. Kopdes akan memverifikasi sebelum masuk ke sistem.',
             'report'  => $report,
         ], 201);
     }
 
+    /** Foto laporan disimpan sebagai berkas SEKARANG; DB hanya menyimpan URL-nya. */
+    private function simpanFoto(Request $request, string $penanda): ?string
+    {
+        return $request->photo_url ? PhotoStorage::simpan($request->photo_url, $penanda) : null;
+    }
+
     /**
-     * PATCH /api/reports/{id}/review — admin menyetujui atau menolak.
+     * PATCH /api/reports/{id}/review — kopdes menyetujui atau menolak.
      *
      * Seluruh penerapan dibungkus transaksi: kalau pembuatan pohon gagal di
      * tengah jalan, laporannya tidak boleh terlanjur bertanda "disetujui".
@@ -305,6 +361,23 @@ class TreeReportController extends Controller
             return response()->json(['message' => 'Laporan ditolak.', 'report' => $report]);
         }
 
+        // Laporan dari sebelum perbaikan ini masih menyimpan foto sebagai data
+        // URI. Dikonversi SEKALI di sini, di luar transaksi, lalu URL-nya
+        // ditulis balik ke laporan: persetujuan ulang (mis. setelah gagal
+        // karena rho kosong) tidak membuat berkas baru. Laporan baru sudah
+        // berupa URL, jadi blok ini dilewati.
+        if ($report->photo_url && str_starts_with(strtolower($report->photo_url), 'data:')) {
+            try {
+                $url = PhotoStorage::simpan($report->photo_url, $report->tree_id ?: 'baru-' . $report->farmer_id);
+            } catch (ValidationException $e) {
+                return response()->json([
+                    'message' => 'Foto pada laporan ini rusak atau bukan gambar, jadi laporan tidak bisa disetujui. '
+                        . 'Tolak laporan ini dan minta petani mengirim ulang dengan foto yang benar.',
+                ], 422);
+            }
+            $report->update(['photo_url' => $url]);
+        }
+
         $hasil = DB::transaction(function () use ($report, $request, $account) {
             return $report->type === 'kondisi'
                 ? $this->terapkanKondisi($report, $account)
@@ -342,10 +415,15 @@ class TreeReportController extends Controller
             return ['error' => 'Pohon yang dilaporkan sudah tidak ada di sistem.'];
         }
 
-        $tree->update([
-            'health_status' => $report->payload['health_status'],
-            'last_updated'  => now()->toDateString(),
-        ]);
+        $baru = $report->payload['health_status'];
+        // Kondisi bisa sudah berubah sejak laporan dikirim (mis. kopdes
+        // mengubahnya langsung). Itu bukan galat: laporannya tetap benar,
+        // cukup disetujui tanpa menyentuh data pohon.
+        $sudahSama = $tree->health_status === $baru;
+
+        if (! $sudahSama) {
+            $tree->update(['health_status' => $baru, 'last_updated' => now()->toDateString()]);
+        }
 
         // Foto bukti disimpan ke linimasa pohon, bukan hanya menempel di
         // laporan. Dengan begitu buyer yang mendukung pohon ini ikut melihat
@@ -354,7 +432,7 @@ class TreeReportController extends Controller
         if ($report->photo_url) {
             TreePhoto::create([
                 'tree_id'          => $tree->id,
-                'photo_url'        => PhotoStorage::simpan($report->photo_url, $tree->id),
+                'photo_url'        => $report->photo_url,
                 'caption'          => $report->note ?: "Laporan kondisi: {$report->payload['health_status']}",
                 'measurement_date' => $report->created_at->toDateString(),
             ]);
@@ -366,7 +444,9 @@ class TreeReportController extends Controller
             'reviewed_at' => now(),
         ]);
 
-        return ['pesan' => "Kondisi pohon {$tree->id} diperbarui menjadi {$report->payload['health_status']}."];
+        return ['pesan' => $sudahSama
+            ? "Kondisi pohon {$tree->id} sudah tercatat {$baru}; laporan disetujui tanpa mengubah data pohon."
+            : "Kondisi pohon {$tree->id} diperbarui menjadi {$baru}."];
     }
 
     private function terapkanPohonBaru(TreeReport $report, Request $request, $account): array
@@ -404,13 +484,13 @@ class TreeReportController extends Controller
         // angkanya diukur di lapangan oleh petani, admin hanya memverifikasi.
         CarbonMeasurement::catat(
             $tree->id, now()->toDateString(), $hitung, 'laporan_petani',
-            App\Models\Account::where('role', 'farmer')->where('linked_id', $report->farmer_id)->first()
+            Account::where('role', 'farmer')->where('linked_id', $report->farmer_id)->first()
         );
 
         if ($report->photo_url) {
             TreePhoto::create([
                 'tree_id'          => $tree->id,
-                'photo_url'        => PhotoStorage::simpan($report->photo_url, $tree->id),
+                'photo_url'        => $report->photo_url,
                 'caption'          => $report->note ?: 'Foto saat pendaftaran',
                 'measurement_date' => $report->created_at->toDateString(),
                 'dbh_cm'           => $p['dbh_cm'],

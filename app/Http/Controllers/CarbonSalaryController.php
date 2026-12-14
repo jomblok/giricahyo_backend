@@ -9,6 +9,7 @@ use App\Models\FundDistribution;
 use App\Models\Notification;
 use App\Models\Account;
 use App\Models\Tree;
+use App\Support\Audit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -158,6 +159,13 @@ class CarbonSalaryController extends Controller
                 '/gaji'
             );
         }
+
+        Audit::catat('salary.compute', "Menghitung gaji karbon periode {$periode}", 'salary', $periode, [
+            'jumlah_petani' => count($hasil),
+            'total_co2'     => round($totalCo2, 2),
+            'dana_gaji'     => round($danaGaji, 2),
+            'persen'        => $persenGaji,
+        ]);
 
         return response()->json([
             'message'    => count($hasil) . " baris gaji dihitung untuk periode {$periode}.",

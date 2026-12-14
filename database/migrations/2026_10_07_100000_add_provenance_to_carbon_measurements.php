@@ -44,7 +44,7 @@ return new class extends Migration
             $table->string('recorded_by', 20)->nullable()->after('co2_eq_kg');
             $table->string('recorded_by_name', 100)->nullable()->after('recorded_by');
 
-            // impor_survei | pendaftaran | foto | laporan_petani | koreksi_admin
+            // impor_survei | pendaftaran | foto | laporan_petani | koreksi_admin | koreksi_kopdes
             $table->string('source', 24)->nullable()->after('recorded_by_name');
 
             $table->index('source');

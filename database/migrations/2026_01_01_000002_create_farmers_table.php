@@ -11,7 +11,7 @@ return new class extends Migration
         Schema::create('farmers', function (Blueprint $table) {
             $table->string('id', 10)->primary();   // F001, F002, dst
             $table->string('name');
-            $table->string('group_coop');           // Kelompok tani
+            $table->string('group_coop');           // Lokasi (nullable sejak 2026_12_14_000100)
             $table->text('address');
             $table->enum('status', ['active', 'inactive'])->default('active');
             $table->timestamps();

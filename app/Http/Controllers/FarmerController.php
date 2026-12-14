@@ -55,13 +55,13 @@ class FarmerController extends Controller
      * mana pun.
      */
     /**
-     * GET /api/farmers/perbandingan — kelompok tani berdampingan. Admin saja.
+     * GET /api/farmers/perbandingan — petani per lokasi berdampingan. Admin saja.
      *
-     * Pengurus perlu melihat kelompok mana yang tertinggal, bukan sekadar
-     * angka desa secara keseluruhan: rata-rata menyembunyikan satu kelompok
-     * yang pohonnya belum pernah diukur ulang di balik dua kelompok yang rajin.
+     * Pengurus perlu melihat lokasi mana yang tertinggal, bukan sekadar
+     * angka desa secara keseluruhan: rata-rata menyembunyikan satu lokasi
+     * yang pohonnya belum pernah diukur ulang di balik dua lokasi yang rajin.
      *
-     * Dibatasi admin dengan sengaja. Membandingkan kelompok berdampingan
+     * Dibatasi admin dengan sengaja. Membandingkan lokasi berdampingan
      * berguna bagi pengurus, tapi menampilkan peringkat antar-petani kepada
      * petani sendiri mengubah alat kerja jadi papan skor — dan yang di bawah
      * biasanya bukan yang paling malas, melainkan yang petaknya paling jauh.
@@ -78,7 +78,7 @@ class FarmerController extends Controller
             $jumlah = (clone $pohon)->count();
             $co2    = (float) (clone $pohon)->sum('co2_eq_kg');
 
-            // Satu kueri per kelompok, bukan per pohon. Jumlah kelompok di
+            // Satu kueri per petani, bukan per pohon. Jumlah petani di
             // koperasi ini hitungan jari, jadi ini bukan N+1 yang berarti —
             // dan menuliskannya sebagai satu kueri agregat akan jauh lebih
             // sulit dibaca untuk keuntungan yang tidak terukur.
@@ -100,7 +100,7 @@ class FarmerController extends Controller
                 'sedang'      => (int) ($kondisi['sedang'] ?? 0),
                 'buruk'       => (int) ($kondisi['buruk'] ?? 0),
                 // Pohon yang belum diukur ulang melewati ambang. Inilah angka
-                // yang paling menentukan kelompok mana yang perlu dibantu.
+                // yang paling menentukan lokasi mana yang perlu dibantu.
                 'tertinggal'  => (clone $pohon)->where(function ($q) use ($batas) {
                     $q->whereNull('last_updated')->orWhere('last_updated', '<', $batas);
                 })->count(),
@@ -164,7 +164,7 @@ class FarmerController extends Controller
         // Bentuk "kalau peran X dan bukan miliknya, tolak" selalu punya lubang
         // ini: setiap peran yang tidak disebut otomatis diizinkan. Yang benar
         // menyebutkan siapa yang BOLEH, lalu menolak sisanya.
-        $boleh = $account->role === 'admin'
+        $boleh = $account->isPengelola()
               || ($account->role === 'farmer' && $account->linked_id === $id);
 
         if (! $boleh) {

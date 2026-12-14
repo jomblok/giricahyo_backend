@@ -46,6 +46,11 @@ class SpeciesController extends Controller
             'density_rho.max'      => 'Densitas kayu di luar jangkauan wajar (0,1 - 1,5).',
         ]);
         $species = Species::create($validated);
+
+        Audit::catat('species.create', "Menambah jenis pohon {$species->name}", 'species', (string) $species->id, [
+            'density_rho' => $species->density_rho,
+        ]);
+
         return response()->json(['message' => 'Jenis pohon berhasil ditambahkan.', 'species' => $species], 201);
     }
 
@@ -140,7 +145,10 @@ class SpeciesController extends Controller
         }
 
         $nama = $species->name;
+        $sid  = (string) $species->id;
         $species->delete();
+
+        Audit::catat('species.delete', "Menghapus jenis pohon {$nama}", 'species', $sid);
 
         return response()->json(['message' => "Jenis pohon \"{$nama}\" dihapus."]);
     }

@@ -1,0 +1,103 @@
+<?php
+
+// Pesan validasi bawaan Laravel dalam Bahasa Indonesia. Pesan khusus yang
+// ditulis di masing-masing controller tetap didahulukan; berkas ini hanya
+// menutup aturan yang tidak diberi pesan sendiri.
+return [
+    'accepted'        => 'Kolom :attribute harus disetujui.',
+    'after'           => 'Kolom :attribute harus berupa tanggal setelah :date.',
+    'after_or_equal'  => 'Kolom :attribute harus berupa tanggal setelah atau sama dengan :date.',
+    'array'           => 'Kolom :attribute harus berupa daftar.',
+    'before'          => 'Kolom :attribute harus berupa tanggal sebelum :date.',
+    'before_or_equal' => 'Kolom :attribute harus berupa tanggal sebelum atau sama dengan :date.',
+    'between' => [
+        'array'   => 'Kolom :attribute harus berisi :min sampai :max item.',
+        'file'    => 'Ukuran :attribute harus :min sampai :max kilobita.',
+        'numeric' => 'Kolom :attribute harus bernilai :min sampai :max.',
+        'string'  => 'Kolom :attribute harus :min sampai :max karakter.',
+    ],
+    'boolean'         => 'Kolom :attribute harus bernilai benar atau salah.',
+    'confirmed'       => 'Konfirmasi :attribute tidak cocok.',
+    'date'            => 'Kolom :attribute harus berupa tanggal yang valid.',
+    'date_format'     => 'Kolom :attribute harus berformat :format.',
+    'different'       => 'Kolom :attribute dan :other harus berbeda.',
+    'digits'          => 'Kolom :attribute harus :digits digit.',
+    'email'           => 'Kolom :attribute harus berupa alamat email yang valid.',
+    'exists'          => ':Attribute yang dipilih tidak ditemukan.',
+    'filled'          => 'Kolom :attribute wajib diisi.',
+    'gt'  => ['numeric' => 'Kolom :attribute harus lebih dari :value.', 'string' => 'Kolom :attribute harus lebih dari :value karakter.', 'array' => 'Kolom :attribute harus berisi lebih dari :value item.', 'file' => 'Ukuran :attribute harus lebih dari :value kilobita.'],
+    'gte' => ['numeric' => 'Kolom :attribute harus :value atau lebih.', 'string' => 'Kolom :attribute minimal :value karakter.', 'array' => 'Kolom :attribute minimal berisi :value item.', 'file' => 'Ukuran :attribute minimal :value kilobita.'],
+    'image'           => 'Kolom :attribute harus berupa gambar.',
+    'in'              => ':Attribute yang dipilih tidak valid.',
+    'integer'         => 'Kolom :attribute harus berupa bilangan bulat.',
+    'lt'  => ['numeric' => 'Kolom :attribute harus kurang dari :value.', 'string' => 'Kolom :attribute harus kurang dari :value karakter.', 'array' => 'Kolom :attribute harus berisi kurang dari :value item.', 'file' => 'Ukuran :attribute harus kurang dari :value kilobita.'],
+    'lte' => ['numeric' => 'Kolom :attribute tidak boleh lebih dari :value.', 'string' => 'Kolom :attribute tidak boleh lebih dari :value karakter.', 'array' => 'Kolom :attribute tidak boleh berisi lebih dari :value item.', 'file' => 'Ukuran :attribute tidak boleh lebih dari :value kilobita.'],
+    'max' => [
+        'array'   => 'Kolom :attribute tidak boleh berisi lebih dari :max item.',
+        'file'    => 'Ukuran :attribute tidak boleh lebih dari :max kilobita.',
+        'numeric' => 'Kolom :attribute tidak boleh lebih dari :max.',
+        'string'  => 'Kolom :attribute tidak boleh lebih dari :max karakter.',
+    ],
+    'mimes'           => 'Kolom :attribute harus berupa berkas bertipe: :values.',
+    'min' => [
+        'array'   => 'Kolom :attribute minimal berisi :min item.',
+        'file'    => 'Ukuran :attribute minimal :min kilobita.',
+        'numeric' => 'Kolom :attribute minimal bernilai :min.',
+        'string'  => 'Kolom :attribute minimal :min karakter.',
+    ],
+    'numeric'         => 'Kolom :attribute harus berupa angka.',
+    'password' => [
+        'letters'       => 'Kolom :attribute harus memuat setidaknya satu huruf.',
+        'mixed'         => 'Kolom :attribute harus memuat setidaknya satu huruf besar dan satu huruf kecil.',
+        'numbers'       => 'Kolom :attribute harus memuat setidaknya satu angka.',
+        'symbols'       => 'Kolom :attribute harus memuat setidaknya satu simbol.',
+        'uncompromised' => ':Attribute ini pernah muncul dalam kebocoran data. Pilih :attribute lain.',
+    ],
+    'present'         => 'Kolom :attribute harus ada.',
+    'regex'           => 'Format :attribute tidak valid.',
+    'required'        => 'Kolom :attribute wajib diisi.',
+    'required_if'     => 'Kolom :attribute wajib diisi bila :other adalah :value.',
+    'required_with'   => 'Kolom :attribute wajib diisi bila :values diisi.',
+    'same'            => 'Kolom :attribute harus sama dengan :other.',
+    'size' => [
+        'array'   => 'Kolom :attribute harus berisi :size item.',
+        'file'    => 'Ukuran :attribute harus :size kilobita.',
+        'numeric' => 'Kolom :attribute harus bernilai :size.',
+        'string'  => 'Kolom :attribute harus :size karakter.',
+    ],
+    'string'          => 'Kolom :attribute harus berupa teks.',
+    'unique'          => ':Attribute sudah dipakai.',
+    'url'             => 'Format :attribute tidak valid.',
+
+    'custom' => [],
+
+    'attributes' => [
+        'name' => 'nama', 'email' => 'email', 'password' => 'kata sandi',
+        'current_password' => 'kata sandi lama', 'role' => 'peran',
+        'group_coop' => 'lokasi', 'address' => 'alamat', 'phone' => 'nomor telepon',
+        'date' => 'tanggal', 'source' => 'sumber', 'qty' => 'jumlah', 'unit_price' => 'harga satuan',
+        'species' => 'jenis pohon', 'scientific_name' => 'nama latin',
+        'dbh_cm' => 'DBH', 'height_m' => 'tinggi pohon', 'density_rho' => 'kerapatan kayu',
+        'density_source' => 'sumber kerapatan', 'density_reference' => 'rujukan kerapatan',
+        'latitude' => 'lintang', 'longitude' => 'bujur', 'planted_date' => 'tanggal tanam',
+        'health_status' => 'kondisi pohon', 'farmer_id' => 'petani', 'buyer_id' => 'pendukung',
+        'tree_id' => 'pohon', 'package_name' => 'nama paket', 'package_tier' => 'tingkat paket',
+        'adopted_date' => 'tanggal adopsi', 'photo_url' => 'foto', 'caption' => 'keterangan',
+        'measurement_date' => 'tanggal pengukuran', 'starts_on' => 'tanggal mulai',
+        'ends_on' => 'tanggal selesai', 'notes' => 'catatan', 'note' => 'catatan',
+        'period' => 'periode', 'incentives' => 'insentif',
+        'incentives.*.social' => 'insentif sosial', 'incentives.*.ecological' => 'insentif ekologis',
+        'incentives.*.participation' => 'insentif partisipasi',
+        'type' => 'jenis laporan', 'keputusan' => 'keputusan', 'review_note' => 'alasan',
+        'status' => 'status',
+    ],
+
+    // :date pada before_or_equal:today memakai nilai mentah "today" kecuali
+    // dipetakan di sini, per atribut.
+    'values' => [
+        'planted_date'     => ['today' => 'hari ini'],
+        'measurement_date' => ['today' => 'hari ini'],
+        'adopted_date'     => ['today' => 'hari ini'],
+        'date'             => ['today' => 'hari ini'],
+    ],
+];

@@ -3,7 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Support\Audit;
+use App\Models\Account;
+use App\Models\Notification;
 use App\Models\Tree;
+use App\Models\TreeReport;
 use App\Support\PhotoStorage;
 use App\Models\CarbonMeasurement;
 use Illuminate\Http\Request;
@@ -23,15 +26,15 @@ class TreeController extends Controller
     // Helper ini dipakai show() dan storePhoto() supaya aturannya cuma
     // ditulis sekali dan tidak bisa lupa dipasang di endpoint {id} berikutnya.
     //
-    //   admin  → semua pohon
+    //   admin/kopdes → semua pohon (admin hanya membaca; hak tulis dijaga middleware route)
     //   farmer → hanya pohon miliknya
     //   buyer  → hanya pohon yang dia adopsi, dan HANYA untuk dibaca
     //            (buyer tidak pernah boleh mengubah data ukur pohon —
     //            aturan yang sama sudah dipakai frontend di TreeTable.jsx:
-    //            `canUploadPhoto = role === "admin" || role === "farmer"`)
+    //            `canUploadPhoto = role === "kopdes" || role === "farmer"`)
     private function authorizeTree($account, Tree $tree, bool $forWrite): ?JsonResponse
     {
-        if ($account->role === 'admin') {
+        if ($account->isPengelola()) {
             return null;
         }
 
@@ -182,7 +185,7 @@ class TreeController extends Controller
         // Tidak ada satu pun layar petani yang memanggilnya; satu-satunya
         // pemanggil adalah dasbor buyer.
         $account = $request->attributes->get('account');
-        if (! in_array($account->role, ['buyer', 'admin'], true)) {
+        if (! in_array($account->role, ['buyer', 'admin', 'kopdes'], true)) {
             return response()->json([
                 'message' => 'Katalog adopsi hanya untuk pendukung dan pengurus koperasi.',
             ], 403);
@@ -319,6 +322,18 @@ class TreeController extends Controller
             'height_m.max'       => 'Tinggi pohon di luar batas wajar (maksimal 150 m).',
         ]);
 
+        // Ukuran pohon adalah data RESMI: menentukan co2_eq_kg yang dijual
+        // sertifikatnya. Hanya kopdes yang boleh mencatatnya lewat jalur ini;
+        // petani tetap boleh menambah foto, tapi dbh/tinggi kirimannya diabaikan,
+        // bukan ditolak, supaya foto dari antrean luring versi lama tidak ikut hilang.
+        $pencatat = $request->attributes->get('account');
+        $ukuranDiabaikan = false;
+        if ($pencatat->role !== 'kopdes') {
+            $ukuranDiabaikan = isset($validated['dbh_cm']) || isset($validated['height_m']);
+            unset($validated['dbh_cm'], $validated['height_m']);
+        }
+        $ukuranDiperbarui = isset($validated['dbh_cm']) || isset($validated['height_m']);
+
         $measurementDate = $validated['measurement_date'] ?? now()->toDateString();
 
         // Batas jumlah foto per pohon.
@@ -350,11 +365,7 @@ class TreeController extends Controller
         // mengunduh lalu menyimpan ulang gambar yang sudah punya alamat.
         $validated['photo_url'] = PhotoStorage::simpan($validated['photo_url'], $tree->id);
 
-        // $request tidak ikut tertangkap closure di bawah, jadi akunnya
-        // diambil lebih dulu — sama seperti di store() dan update().
-        $pencatat = $request->attributes->get('account');
-
-        $photo = DB::transaction(function () use ($tree, $validated, $measurementDate, $pencatat) {
+        $photo = DB::transaction(function () use ($tree, $validated, $measurementDate, $pencatat, $ukuranDiperbarui) {
             $photo = $tree->photos()->create([
                 'photo_url'        => $validated['photo_url'],
                 'caption'          => $validated['caption'] ?? 'Update foto pertumbuhan pohon',
@@ -370,7 +381,7 @@ class TreeController extends Controller
             // Pengukuran barunya juga dicatat ke carbon_measurements, memakai
             // jalur yang sama persis dengan store() supaya riwayat karbon satu
             // pohon tetap utuh, tidak bolong tiap kali diperbarui lewat foto.
-            if (isset($validated['dbh_cm']) || isset($validated['height_m'])) {
+            if ($ukuranDiperbarui) {
                 $dbh    = $validated['dbh_cm'] ?? $tree->dbh_cm;
                 $height = $validated['height_m'] ?? $tree->height_m;
                 $carbon = Tree::hitungCo2($dbh, $height, $tree->density_rho);
@@ -390,9 +401,18 @@ class TreeController extends Controller
             return $photo;
         });
 
+        Audit::catat('tree.photo', "Menambah foto pohon {$tree->id}", 'tree', $tree->id, [
+            'photo_id'          => $photo->id,
+            'ukuran_diperbarui' => $ukuranDiperbarui,
+            'ukuran_diabaikan'  => $ukuranDiabaikan,
+        ]);
+
         return response()->json([
-            'message' => 'Foto perkembangan pohon berhasil ditambahkan.',
-            'photo'   => $photo,
+            'message' => $ukuranDiabaikan
+                ? 'Foto tersimpan. Ukuran DBH/tinggi tidak dicatat: ukuran pohon hanya dicatat oleh Kopdes.'
+                : 'Foto perkembangan pohon berhasil ditambahkan.',
+            'photo'            => $photo,
+            'ukuran_diabaikan' => $ukuranDiabaikan,
         ], 201);
     }
 
@@ -527,6 +547,12 @@ class TreeController extends Controller
                 $tree->id, now()->toDateString(), $carbon, 'pendaftaran', $pencatat
             );
 
+            Audit::catat('tree.create', "Menambah pohon {$tree->id}", 'tree', $tree->id, [
+                'farmer_id' => $tree->farmer_id,
+                'species'   => $tree->species,
+                'co2_eq_kg' => $carbon['co2_eq_kg'],
+            ]);
+
             return response()->json([
                 'message' => 'Pohon berhasil ditambahkan.',
                 'tree'    => $tree,
@@ -639,6 +665,7 @@ class TreeController extends Controller
         $pencatat = $request->attributes->get('account');
 
         return DB::transaction(function () use ($tree, $validated, $pencatat) {
+            $medanDiubah   = array_keys($validated);   // sebelum ditambah medan turunan
             $ukuranBerubah = isset($validated['dbh_cm'])
                           || isset($validated['height_m'])
                           || isset($validated['density_rho']);
@@ -653,10 +680,12 @@ class TreeController extends Controller
                     $validated['height_m']    ?? $tree->height_m,
                     $validated['density_rho'] ?? $tree->density_rho
                 );
-                $validated['co2_eq_kg']    = $carbon['co2_eq_kg'];
-                $validated['last_updated'] = now()->toDateString();
+                $validated['co2_eq_kg'] = $carbon['co2_eq_kg'];
             }
 
+            // Setiap koreksi, termasuk kondisi atau koordinat saja, adalah
+            // pembaruan data pohon.
+            $validated['last_updated'] = now()->toDateString();
             $tree->update($validated);
 
             // Pengukuran barunya dicatat ke carbon_measurements, jalur yang
@@ -666,12 +695,13 @@ class TreeController extends Controller
                 CarbonMeasurement::catat(
                     $tree->id, now()->toDateString(),
                     Tree::hitungCo2($tree->dbh_cm, $tree->height_m, $tree->density_rho),
-                    'koreksi_admin', $pencatat
+                    $pencatat?->role === 'kopdes' ? 'koreksi_kopdes' : 'koreksi_admin',
+                    $pencatat
                 );
             }
 
             Audit::catat('tree.update', "Mengoreksi data pohon {$tree->id}", 'tree', $tree->id, [
-                'diubah' => array_keys($validated),
+                'diubah' => $medanDiubah,
                 'karbon_dihitung_ulang' => $ukuranBerubah,
             ]);
 
@@ -719,7 +749,7 @@ class TreeController extends Controller
     // menghapus sertifikat dan pemasukannya berarti satu klik menghilangkan
     // klaim pihak ketiga beserta jejak uangnya. Jadi admin diminta menghapus
     // sertifikatnya lebih dulu — langkah sadar, dengan konfirmasinya sendiri.
-    public function destroy(string $id): JsonResponse
+    public function destroy(Request $request, string $id): JsonResponse
     {
         $tree = Tree::findOrFail($id);
 
@@ -730,7 +760,9 @@ class TreeController extends Controller
             ], 409);
         }
 
-        return DB::transaction(function () use ($tree) {
+        $pelaku = $request->attributes->get('account');
+
+        return DB::transaction(function () use ($tree, $pelaku) {
             $jumlahUkuran = CarbonMeasurement::where('tree_id', $tree->id)->count();
             // Berkas fotonya dihapus SEBELUM barisnya hilang — begitu baris
             // tree_photos terhapus (otomatis lewat cascade foreign key), tidak
@@ -746,12 +778,40 @@ class TreeController extends Controller
 
             CarbonMeasurement::where('tree_id', $tree->id)->delete();
 
+            // Laporan kondisi yang masih menunggu untuk pohon ini ditutup
+            // otomatis. Tanpa ini laporannya menggantung selamanya (tidak bisa
+            // disetujui karena pohonnya hilang) dan terus memakan kuota 20
+            // laporan petani.
+            $laporanMenunggu = TreeReport::where('tree_id', $tree->id)
+                ->where('status', 'menunggu')
+                ->get(['id', 'farmer_id']);
+
+            if ($laporanMenunggu->isNotEmpty()) {
+                TreeReport::whereIn('id', $laporanMenunggu->pluck('id'))->update([
+                    'status'      => 'ditolak',
+                    'review_note' => 'Pohon sudah dihapus dari sistem.',
+                    'reviewed_by' => $pelaku?->id,
+                    'reviewed_at' => now(),
+                ]);
+            }
+
             $treeId = $tree->id;
             $tree->delete();
 
             Audit::catat('tree.delete', "Menghapus pohon {$treeId}", 'tree', $treeId, [
                 'pengukuran_ikut_terhapus' => $jumlahUkuran,
+                'laporan_ditolak_otomatis' => $laporanMenunggu->count(),
             ]);
+
+            foreach ($laporanMenunggu->pluck('farmer_id')->unique() as $fid) {
+                Notification::kirim(
+                    Account::where('role', 'farmer')->where('linked_id', $fid)->value('id'),
+                    'laporan_ditolak',
+                    'Laporan Anda ditutup',
+                    "Pohon {$treeId} sudah dihapus dari sistem, jadi laporan Anda untuk pohon itu ditutup.",
+                    '/laporan-saya'
+                );
+            }
 
             return response()->json([
                 'message'              => "Pohon {$treeId} dihapus.",

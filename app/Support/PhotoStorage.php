@@ -61,18 +61,21 @@ class PhotoStorage
         }
 
         if (! preg_match('/^data:image\/(png|jpe?g|webp|gif);base64,(.+)$/is', $isi, $cocok)) {
-            // Bentuknya mengaku data URI gambar tapi tidak bisa diurai.
-            // Dikembalikan apa adanya supaya validasi di controller yang
-            // menolaknya, bukan kelas ini yang melempar galat teknis ke
-            // pengguna.
-            return $isi;
+            // Mengaku data URI gambar tapi tidak bisa diurai. Ditolak di sini
+            // karena validasi controller hanya memeriksa awalan; kalau
+            // dikembalikan apa adanya, base64 rusak ikut masuk ke basis data.
+            throw ValidationException::withMessages([
+                'photo_url' => ['Berkas yang dikirim bukan gambar yang bisa dibaca.'],
+            ]);
         }
 
         $ekstensi = strtolower($cocok[1]) === 'jpeg' ? 'jpg' : strtolower($cocok[1]);
         $biner = base64_decode($cocok[2], true);
 
         if ($biner === false || $biner === '') {
-            return $isi;
+            throw ValidationException::withMessages([
+                'photo_url' => ['Berkas yang dikirim bukan gambar yang bisa dibaca.'],
+            ]);
         }
 
         // Isinya diperiksa, bukan cuma label yang diklaim pengirim.

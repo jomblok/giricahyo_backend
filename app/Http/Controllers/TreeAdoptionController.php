@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Support\Audit;
+use App\Models\Account;
+use App\Models\Notification;
 use App\Models\Tree;
 use App\Models\TreeAdoption;
 use App\Models\CarbonFundIncome;
@@ -84,7 +86,9 @@ class TreeAdoptionController extends Controller
                 'health_status'=> $a->tree?->health_status,
                 'buyer_name'   => $a->buyer_name,
                 'adopted_date' => $a->adopted_date,
-                'expires_at'   => $a->expires_at,
+                // Objek Carbon di dalam array biasa diserialisasi ISO-UTC (lewat
+                // cast model tidak), jadi dijadikan string tanggal di sini.
+                'expires_at'   => $a->expires_at?->toDateString(),
             ]);
 
         return response()->json([
@@ -96,7 +100,8 @@ class TreeAdoptionController extends Controller
 
 
     // POST /api/adoptions
-    // Admin: bisa membuat sertifikat untuk buyer manapun, paket apapun.
+    // Kopdes: bisa membuat sertifikat untuk buyer manapun, paket apapun.
+    // Admin (GJR) tidak membuat sertifikat — ia memverifikasi; route menolaknya.
     // Buyer: HANYA boleh membuat untuk dirinya sendiri (buyer_id dipaksa dari
     // akun yang login, sama seperti pola self-scoping di TreeController —
     // lihat SETUP_INSTRUCTIONS.md), dan hanya paket Tree Adoption 1 pohon.
@@ -134,7 +139,7 @@ class TreeAdoptionController extends Controller
             'buyer_id.exists'   => 'Pendukung yang dipilih tidak ada di basis data.',
         ];
         // Buyer tidak mengirim buyer_id sama sekali (dipaksa dari token);
-        // admin wajib mengirimnya.
+        // kopdes wajib mengirimnya.
         if (!$isBuyer) {
             $rules['buyer_id'] = 'required|exists:buyers,id';
         }
@@ -240,9 +245,29 @@ class TreeAdoptionController extends Controller
         $account  = $request->attributes->get('account');
         $adoption = TreeAdoption::findOrFail($id);
 
-        $adoption->update([
-            'verified_at' => now(),
-            'verified_by' => $account->id,
+        // Atomik: dua klik bersamaan tidak bisa sama-sama "berhasil" dan
+        // menimpa verified_at; hanya baris yang BELUM terverifikasi diubah.
+        $berubah = TreeAdoption::whereKey($adoption->id)->whereNull('verified_at')
+            ->update(['verified_at' => now(), 'verified_by' => $account->id]);
+
+        if ($berubah === 0) {
+            return response()->json([
+                'message' => "Sertifikat {$adoption->certificate_no} sudah diverifikasi sebelumnya.",
+            ], 422);
+        }
+        $adoption->refresh();
+
+        Notification::kirim(
+            Account::where('role', 'buyer')->where('linked_id', $adoption->buyer_id)->value('id'),
+            'sertifikat_diverifikasi',
+            'Sertifikat Anda terverifikasi',
+            "Sertifikat {$adoption->certificate_no} untuk pohon {$adoption->tree_id} sudah diverifikasi Koperasi GJR.",
+            '/dukungan'
+        );
+
+        Audit::catat('adoption.verify', "Memverifikasi sertifikat {$adoption->certificate_no}", 'adoption', (string) $adoption->id, [
+            'tree_id'  => $adoption->tree_id,
+            'buyer_id' => $adoption->buyer_id,
         ]);
 
         return response()->json([
@@ -325,8 +350,8 @@ class TreeAdoptionController extends Controller
         $account  = $request->attributes->get('account');
         $adoption = TreeAdoption::findOrFail($id);
 
-        // Daftar-putih: admin, atau buyer pemilik sertifikat itu sendiri.
-        $boleh = $account->role === 'admin'
+        // Daftar-putih: pengelola (admin/kopdes), atau buyer pemilik sertifikat itu sendiri.
+        $boleh = $account->isPengelola()
               || ($account->role === 'buyer' && $account->linked_id === $adoption->buyer_id);
 
         if (! $boleh) {
@@ -362,7 +387,14 @@ class TreeAdoptionController extends Controller
 
             $habisBaru = $mulai->copy()->addMonthsNoOverflow($bulan);
 
+            $habisLama = $adoption->expires_at?->toDateString();
             $adoption->update(['expires_at' => $habisBaru->toDateString()]);
+
+            Audit::catat('adoption.renew', "Memperpanjang sertifikat {$adoption->certificate_no} sampai {$habisBaru->toDateString()}", 'adoption', (string) $adoption->id, [
+                'expires_at_lama' => $habisLama,
+                'expires_at_baru' => $habisBaru->toDateString(),
+                'price'           => $price,
+            ]);
 
             if ($price !== null) {
                 CarbonFundIncome::create([
@@ -378,7 +410,8 @@ class TreeAdoptionController extends Controller
                 ]);
             }
 
-            \App\Models\Notification::kirimKeAdmin(
+            \App\Models\Notification::kirimKeRole(
+                'admin',
                 'sertifikat_diperpanjang',
                 'Sertifikat diperpanjang',
                 "{$adoption->buyer_name} memperpanjang {$adoption->certificate_no} sampai {$habisBaru->toDateString()}.",
@@ -413,7 +446,7 @@ class TreeAdoptionController extends Controller
 
         if ($account->role === 'buyer') {
             $query->where('buyer_id', $account->linked_id);
-        } elseif ($account->role !== 'admin') {
+        } elseif (! $account->isPengelola()) {
             return response()->json(['message' => 'Anda tidak boleh mengakses daftar ini.'], 403);
         }
 

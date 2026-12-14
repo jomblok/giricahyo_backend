@@ -46,12 +46,12 @@ class AccountController extends Controller
             'name'       => 'required|string|max:100',
             'email'      => 'required|email|unique:accounts,email',
             'password'   => ['required', 'string', Password::min(8)->letters()->numbers()],
-            'role'       => 'required|in:admin,farmer,buyer',
+            'role'       => 'required|in:admin,farmer,buyer,kopdes',
             // Batas panjang diambil dari lebar kolomnya masing-masing.
             // TERUKUR: tanpa ini, group_coop 5.000 karakter menembus sampai
             // kolom varchar(255) dan menghasilkan HTTP 500 berisi galat SQL,
             // bukan pesan validasi.
-            'group_coop' => 'nullable|string|max:120',   // farmers.group_coop varchar(255)
+            'group_coop' => 'nullable|string|max:120',   // lokasi petani (opsional); farmers.group_coop varchar(255)
             'address'    => 'nullable|string|max:255',   // farmers.address TEXT, dibatasi agar wajar
             'phone'      => 'nullable|string|max:30',    // buyers.phone varchar(255)
         ]);
@@ -71,7 +71,7 @@ class AccountController extends Controller
                 Farmer::create([
                     'id'         => $newId,
                     'name'       => $validated['name'],
-                    'group_coop' => $validated['group_coop'] ?? 'Kelompok Tani Giricahyo I',
+                    'group_coop' => $validated['group_coop'] ?? null,
                     'address'    => $validated['address'] ?? 'Giricahyo, Purwosari, Gunungkidul',
                     'status'     => 'active',
                 ]);
@@ -116,10 +116,20 @@ class AccountController extends Controller
     }
 
     // PATCH /api/accounts/{id}/deactivate
-    public function deactivate(string $id): JsonResponse
+    public function deactivate(Request $request, string $id): JsonResponse
     {
-        return DB::transaction(function () use ($id) {
+        $actor = $request->attributes->get('account');
+
+        return DB::transaction(function () use ($id, $actor) {
             $account = Account::findOrFail($id);
+            // Dibandingkan SETELAH findOrFail: kolasi MySQL tidak peka huruf
+            // besar-kecil, jadi "acc001" menemukan ACC001 dan perbandingan
+            // $id mentah bisa dilewati.
+            if ($account->id === $actor->id) {
+                return response()->json([
+                    'message' => 'Anda tidak bisa menonaktifkan akun Anda sendiri. Minta admin lain melakukannya bila memang perlu.',
+                ], 422);
+            }
             if ($account->role === 'admin') {
                 $adminCount = Account::where('role', 'admin')->where('deactivated', false)->count();
                 if ($adminCount <= 1) {

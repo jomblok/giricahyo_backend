@@ -190,7 +190,7 @@ class CarbonFundController extends Controller
     {
         $account = $request->attributes->get('account');
 
-        if (! in_array($account->role, ['farmer', 'admin'], true)) {
+        if (! $account->isPengelola() && $account->role !== 'farmer') {
             return response()->json(['message' => 'Halaman ini untuk petani dan pengurus koperasi.'], 403);
         }
 

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\PhotoStorage;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -29,7 +30,22 @@ class TreeReport extends Model
     protected $casts = [
         'payload'     => 'array',
         'reviewed_at' => 'datetime',
+        'foto_lama'   => 'boolean',   // kolom turunan dari index(); tidak ada di tabel
     ];
+
+    // Ikut di balasan API: daftar memakai thumb_url (320 px), bukan foto penuh.
+    protected $appends = ['thumb_url'];
+
+    public function getThumbUrlAttribute(): ?string
+    {
+        $url = $this->photo_url;
+        // Data URI lama TIDAK punya versi kecil; mengembalikannya di sini
+        // berarti mengirim base64 dua kali.
+        if (! $url || str_starts_with(strtolower($url), 'data:')) {
+            return null;
+        }
+        return PhotoStorage::kecil($url);
+    }
 
     public function tree()
     {

@@ -26,7 +26,9 @@ use App\Http\Controllers\CarbonSalaryController;
 |
 | Guard:
 |   jwt         → harus login (semua role)
-|   jwt:admin   → hanya admin
+|   jwt:admin   → hanya admin (Koperasi GJR: memantau + memutuskan)
+|   jwt:kopdes   → hanya kopdes (Koperasi Desa: penginput data)
+|   jwt:admin,kopdes → keduanya (baca bersama)
 |   jwt:farmer  → hanya petani
 |   jwt:buyer   → hanya buyer
 |   -            → publik, tidak perlu login
@@ -56,15 +58,15 @@ Route::get('public/stats', [PublicController::class, 'stats']);
 // alasan kenapa bukan /dampak/{id} ada di migrasi add_share_token_to_buyers.
 Route::get('dampak-publik/{token}', [BuyerController::class, 'dampakPublik']);
 
-// ── Dashboard & KPI (hanya admin) ────────────────────────────────────────────
-Route::middleware('jwt:admin')->group(function () {
+// ── Dashboard & KPI (admin & kopdes) ─────────────────────────────────────────
+Route::middleware('jwt:admin,kopdes')->group(function () {
     Route::get('dashboard/summary', [DashboardController::class, 'summary']);
     Route::get('dashboard/trend',   [DashboardController::class, 'trend']);
 });
 
 // ── Pohon ────────────────────────────────────────────────────────────────────
 Route::middleware('jwt')->group(function () {
-    Route::get('trees',                   [TreeController::class, 'index']);   // admin & farmer (difilter di controller)
+    Route::get('trees',                   [TreeController::class, 'index']);   // semua role (difilter di controller)
     // WAJIB sebelum trees/{id} — kalau tidak, "available" akan tertangkap
     // sebagai nilai {id} lebih dulu dan tidak pernah sampai ke method ini.
     Route::get('trees/available',         [TreeController::class, 'available']);
@@ -72,11 +74,14 @@ Route::middleware('jwt')->group(function () {
     Route::get('trees/map',               [TreeController::class, 'map']);
     Route::get('trees/{id}',              [TreeController::class, 'show']);
     Route::get('trees/{id}/growth',       [TreeController::class, 'growth']);
-    Route::post('trees/{id}/photos',      [TreeController::class, 'storePhoto']);
 });
-Route::middleware('jwt:admin')->group(function () {
+// Input data pohon: kopdes (petani hanya mengunggah foto pohonnya sendiri;
+// pembatasan pemiliknya ada di TreeController::authorizeTree). Admin GJR
+// memantau saja, jadi tidak boleh menulis.
+Route::post('trees/{id}/photos', [TreeController::class, 'storePhoto'])->middleware('jwt:kopdes,farmer');
+Route::middleware('jwt:kopdes')->group(function () {
     Route::post('trees',                  [TreeController::class, 'store']);
-    Route::patch('trees/{id}',            [TreeController::class, 'update'])->middleware('jwt:admin');
+    Route::patch('trees/{id}',            [TreeController::class, 'update']);
     Route::patch('trees/{id}/health',     [TreeController::class, 'updateHealth']);
     // Menolak kalau pohonnya masih terikat sertifikat — lihat catatan panjang
     // di TreeController::destroy().
@@ -84,22 +89,22 @@ Route::middleware('jwt:admin')->group(function () {
 });
 
 // ── Petani ────────────────────────────────────────────────────────────────────
-Route::middleware('jwt:admin')->group(function () {
+Route::middleware('jwt:admin,kopdes')->group(function () {
     Route::get('farmers', [FarmerController::class, 'index']);
 });
 Route::middleware('jwt')->group(function () {
-    // Petani boleh akses data dirinya sendiri; admin bisa akses semua
+    // Petani boleh akses data dirinya sendiri; admin & kopdes bisa akses semua
     // Segmen statis WAJIB sebelum farmers/{id}.
-    Route::get('farmers/perbandingan', [FarmerController::class, 'perbandingan'])->middleware('jwt:admin');
+    Route::get('farmers/perbandingan', [FarmerController::class, 'perbandingan'])->middleware('jwt:admin,kopdes');
     Route::get('farmers/{id}/profil-publik', [FarmerController::class, 'profilPublik']);
     Route::get('farmers/{id}', [FarmerController::class, 'show']);
 });
-Route::middleware('jwt:admin')->group(function () {
+Route::middleware('jwt:kopdes')->group(function () {
     Route::patch('farmers/{id}/status', [FarmerController::class, 'updateStatus']);
 });
 
 // ── Buyer ─────────────────────────────────────────────────────────────────────
-Route::middleware('jwt:admin')->group(function () {
+Route::middleware('jwt:admin,kopdes')->group(function () {
     Route::get('buyers', [BuyerController::class, 'index']);
 });
 Route::middleware('jwt')->group(function () {
@@ -110,19 +115,19 @@ Route::middleware('jwt')->group(function () {
 
 // ── Jenis pohon / Katalog ─────────────────────────────────────────────────────
 Route::get('species',  [SpeciesController::class, 'index'])->middleware('jwt');
-Route::post('species', [SpeciesController::class, 'store'])->middleware('jwt:admin');
-Route::patch('species/{id}', [SpeciesController::class, 'update'])->middleware('jwt:admin');
+Route::post('species', [SpeciesController::class, 'store'])->middleware('jwt:kopdes');
+Route::patch('species/{id}', [SpeciesController::class, 'update'])->middleware('jwt:kopdes');
 // Menolak kalau jenisnya masih dipakai pohon — trees.species cuma kolom teks,
 // jadi database tidak akan menghalanginya sendiri.
-Route::delete('species/{id}', [SpeciesController::class, 'destroy'])->middleware('jwt:admin');
+Route::delete('species/{id}', [SpeciesController::class, 'destroy'])->middleware('jwt:kopdes');
 
 // ── Akun / User management (hanya admin) ────────────────────────────────────
-// Periode pengukuran. Daftar bisa dibaca admin DAN petani (petani melihat
-// kemajuan petaknya sendiri); membuat dan mengubahnya admin saja.
+// Periode pengukuran. Daftar bisa dibaca admin, kopdes DAN petani (petani
+// melihat kemajuan petaknya sendiri); membuat dan mengubahnya kopdes saja.
 Route::get('measurement-cycles', [MeasurementCycleController::class, 'index'])->middleware('jwt');
-Route::post('measurement-cycles', [MeasurementCycleController::class, 'store'])->middleware('jwt:admin');
-Route::patch('measurement-cycles/{id}', [MeasurementCycleController::class, 'update'])->middleware('jwt:admin');
-Route::get('measurement-cycles/{id}/breakdown', [MeasurementCycleController::class, 'breakdown'])->middleware('jwt:admin');
+Route::post('measurement-cycles', [MeasurementCycleController::class, 'store'])->middleware('jwt:kopdes');
+Route::patch('measurement-cycles/{id}', [MeasurementCycleController::class, 'update'])->middleware('jwt:kopdes');
+Route::get('measurement-cycles/{id}/breakdown', [MeasurementCycleController::class, 'breakdown'])->middleware('jwt:admin,kopdes');
 
 // Jejak audit — admin saja.
 Route::get('audit-logs', [AuditLogController::class, 'index'])->middleware('jwt:admin');
@@ -139,23 +144,26 @@ Route::middleware('jwt:admin')->prefix('accounts')->group(function () {
 });
 
 // ── Carbon Fund ───────────────────────────────────────────────────────────────
-Route::middleware('jwt:admin')->group(function () {
+// Baca: admin & kopdes. Tulis (catat dana masuk): kopdes saja.
+Route::middleware('jwt:admin,kopdes')->group(function () {
     Route::get('carbon-fund/income',       [CarbonFundController::class, 'income']);
-    Route::post('carbon-fund/income',      [CarbonFundController::class, 'storeIncome']);
-    Route::patch('carbon-fund/income/{id}', [CarbonFundController::class, 'updateIncome']);
-    Route::delete('carbon-fund/income/{id}', [CarbonFundController::class, 'destroyIncome']);
     Route::get('carbon-fund/distribution', [CarbonFundController::class, 'distribution']);
     Route::get('carbon-fund/summary',      [CarbonFundController::class, 'summary']);
 });
+Route::middleware('jwt:kopdes')->group(function () {
+    Route::post('carbon-fund/income',      [CarbonFundController::class, 'storeIncome']);
+    Route::patch('carbon-fund/income/{id}', [CarbonFundController::class, 'updateIncome']);
+    Route::delete('carbon-fund/income/{id}', [CarbonFundController::class, 'destroyIncome']);
+});
 
 // ── Sertifikat / Adopsi pohon ─────────────────────────────────────────────────
-// GET & verifikasi tetap admin-saja. POST dibuka untuk semua role yang login
-// — buyer boleh mengadopsi mandiri (satu pohon dari katalog), admin tetap
-// bisa membuat sertifikat apa pun untuk buyer mana pun; keduanya dipisah di
-// dalam TreeAdoptionController::store() sendiri (role dari token, bukan dari
-// body request).
+// GET: admin & kopdes. Verifikasi/pembatalan: admin (GJR) saja. POST: buyer
+// mengadopsi mandiri (satu pohon dari katalog), kopdes membuat sertifikat apa
+// pun untuk buyer mana pun; keduanya dipisah di dalam
+// TreeAdoptionController::store() sendiri (role dari token, bukan dari body
+// request). Admin tidak menginput, jadi ditolak di sini.
+Route::get('adoptions', [TreeAdoptionController::class, 'index'])->middleware('jwt:admin,kopdes');
 Route::middleware('jwt:admin')->group(function () {
-    Route::get('adoptions', [TreeAdoptionController::class, 'index']);
     Route::patch('adoptions/{id}/verify', [TreeAdoptionController::class, 'verify']);
     // Admin SAJA, sengaja tidak dibuka untuk buyer meskipun buyer boleh
     // membuat sertifikatnya sendiri: membatalkan klaim karbon yang uangnya
@@ -163,25 +171,26 @@ Route::middleware('jwt:admin')->group(function () {
     // Baris dana masuk yang tertaut ikut terhapus — lihat destroy().
     Route::delete('adoptions/{id}', [TreeAdoptionController::class, 'destroy']);
 });
-Route::middleware('jwt')->group(function () {
-    Route::post('adoptions', [TreeAdoptionController::class, 'store']);
-});
+Route::post('adoptions', [TreeAdoptionController::class, 'store'])->middleware('jwt:kopdes,buyer');
 
 // ── Laporan lapangan petani ───────────────────────────────────────────────────
 // Bagian "Reporting" dan "Verification" dari MRV. Sebelum ini petani tidak bisa
 // mencatat apa pun tentang pohonnya kecuali mengunggah foto.
 //
 // Kenapa `index` dan `store` dibuka untuk semua peran yang login, bukan dibatasi
-// di sini: keduanya berperilaku BERBEDA per peran (admin melihat seluruh
+// di sini: keduanya berperilaku BERBEDA per peran (pengelola melihat seluruh
 // antrean, petani hanya miliknya sendiri), dan pembatasannya memakai
 // daftar-putih di dalam controller berdasarkan peran dari TOKEN — bukan dari
 // parameter yang dikirim peramban.
 Route::middleware('jwt')->group(function () {
     Route::get('reports',  [TreeReportController::class, 'index']);
     Route::post('reports', [TreeReportController::class, 'store']);
+    // whereNumber: parameter controller bertipe int, tanpa ini /reports/abc jadi TypeError 500.
+    Route::get('reports/{id}', [TreeReportController::class, 'show'])->whereNumber('id');
 });
-Route::middleware('jwt:admin')->group(function () {
-    // Menyetujui laporan mengubah data karbon resmi, jadi admin saja.
+Route::middleware('jwt:kopdes')->group(function () {
+    // Menyetujui laporan mengubah data karbon resmi, jadi kopdes (penginput/
+    // verifikator lapangan) saja; admin GJR hanya memantau antreannya.
     Route::patch('reports/{id}/review', [TreeReportController::class, 'review']);
 });
 
@@ -205,7 +214,6 @@ Route::middleware('jwt')->group(function () {
 });
 
 // ── Gaji karbon ───────────────────────────────────────────────────────────────
-Route::middleware('jwt:admin')->group(function () {
-    Route::get('carbon-salaries',          [CarbonSalaryController::class, 'index']);
-    Route::post('carbon-salaries/compute', [CarbonSalaryController::class, 'compute']);
-});
+Route::get('carbon-salaries', [CarbonSalaryController::class, 'index'])->middleware('jwt:admin,kopdes');
+// Menghitung gaji adalah keputusan koperasi (GJR), bukan input lapangan.
+Route::post('carbon-salaries/compute', [CarbonSalaryController::class, 'compute'])->middleware('jwt:admin');

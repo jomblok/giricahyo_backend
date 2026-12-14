@@ -63,7 +63,7 @@ class ExportTreeSurvey extends Command
         fwrite($f, "\xEF\xBB\xBF");
 
         fputcsv($f, [
-            'id_pohon', 'id_petani', 'nama_petani', 'kelompok',
+            'id_pohon', 'id_petani', 'nama_petani', 'lokasi',
             'jenis', 'dbh_cm', 'tinggi_m', 'kerapatan_rho',
             'latitude', 'longitude', 'kondisi', 'tanggal_tanam',
             'terakhir_diperbarui', 'co2_eq_kg',

@@ -17,7 +17,7 @@ class CarbonMeasurement extends Model
      * Mencatat satu pengukuran lengkap dengan asal-usulnya.
      *
      * Dipakai lima jalur yang berbeda (impor survei, pendaftaran pohon, unggah
-     * foto berukuran, koreksi admin, dan laporan petani yang disetujui). Dibuat
+     * foto berukuran, koreksi admin/kopdes, dan laporan petani yang disetujui). Dibuat
      * satu pintu supaya kolom asal-usulnya tidak bisa terlewat di salah satu
      * jalur — pengukuran tanpa asal-usul persis masalah yang hendak ditutup.
      *

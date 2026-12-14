@@ -60,6 +60,15 @@ return Application::configure(basePath: dirname(__DIR__))
                     if ($e->getPrevious() instanceof \Illuminate\Database\Eloquent\ModelNotFoundException) {
                         return response()->json(['message' => 'Data tidak ditemukan.'], 404);
                     }
+                    // Pesan bawaan 429 berbahasa Inggris ("Too Many Attempts.");
+                    // header Retry-After dipertahankan lewat getHeaders().
+                    if ($e->getStatusCode() === 429) {
+                        return response()->json(
+                            ['message' => 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.'],
+                            429,
+                            $e->getHeaders()
+                        );
+                    }
                     return response()->json(['message' => $e->getMessage()], $e->getStatusCode());
                 }
             }

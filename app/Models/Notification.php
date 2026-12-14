@@ -63,22 +63,24 @@ class Notification extends Model
     }
 
     /**
-     * Kirim ke SEMUA admin yang masih aktif.
+     * Kirim ke SEMUA akun aktif dengan role tertentu (atau beberapa role).
      *
-     * Dipakai saat laporan petani masuk: yang perlu tahu bukan satu admin
-     * tertentu, melainkan siapa pun yang bertugas meninjau.
+     * Dipakai saat ada yang perlu ditinjau: yang perlu tahu bukan satu akun
+     * tertentu, melainkan siapa pun yang bertugas meninjau — kopdes untuk
+     * laporan lapangan, admin (GJR) untuk sertifikat.
      */
-    public static function kirimKeAdmin(
+    public static function kirimKeRole(
+        string|array $role,
         string $type,
         string $title,
         string $body,
         ?string $link = null
     ): void {
-        $adminIds = Account::where('role', 'admin')
+        $ids = Account::whereIn('role', (array) $role)
             ->where('deactivated', false)
             ->pluck('id');
 
-        foreach ($adminIds as $id) {
+        foreach ($ids as $id) {
             static::kirim($id, $type, $title, $body, $link);
         }
     }

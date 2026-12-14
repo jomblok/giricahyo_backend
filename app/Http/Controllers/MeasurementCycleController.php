@@ -55,14 +55,14 @@ class MeasurementCycleController extends Controller
     {
         $account = $request->attributes->get('account');
 
-        // Daftar-putih: admin dan petani saja.
+        // Daftar-putih: pengelola (kopdes/admin) dan petani saja.
         //
         // Rutenya memakai middleware 'jwt' biasa supaya petani bisa masuk,
         // dan itu berarti buyer ikut lolos kalau tidak disaring di sini.
         // Kemajuan pengukuran adalah data operasional koperasi — berapa
         // pohon yang belum sempat didatangi petugas — dan bukan urusan
         // pendukung dari luar.
-        if (! in_array($account->role, ['admin', 'farmer'], true)) {
+        if (! $account->isPengelola() && $account->role !== 'farmer') {
             return response()->json([
                 'message' => 'Periode pengukuran hanya untuk pengurus koperasi dan petani.',
             ], 403);
@@ -85,7 +85,7 @@ class MeasurementCycleController extends Controller
         ]);
     }
 
-    // POST /api/measurement-cycles — admin saja
+    // POST /api/measurement-cycles — kopdes saja
     public function store(Request $request): JsonResponse
     {
         $account = $request->attributes->get('account');
@@ -123,7 +123,7 @@ class MeasurementCycleController extends Controller
         return response()->json(['message' => 'Periode pengukuran dibuka.', 'cycle' => $siklus], 201);
     }
 
-    // PATCH /api/measurement-cycles/{id} — admin saja
+    // PATCH /api/measurement-cycles/{id} — kopdes saja
     public function update(Request $request, string $id): JsonResponse
     {
         $siklus = MeasurementCycle::findOrFail($id);
@@ -166,7 +166,7 @@ class MeasurementCycleController extends Controller
     /**
      * GET /api/measurement-cycles/{id}/breakdown — rincian per petani.
      *
-     * Admin saja: isinya kemajuan setiap kelompok tani berdampingan, yang
+     * Pengelola saja: isinya kemajuan setiap petani/lokasi berdampingan, yang
      * bukan urusan satu petani terhadap petani lain.
      */
     public function breakdown(string $id): JsonResponse
