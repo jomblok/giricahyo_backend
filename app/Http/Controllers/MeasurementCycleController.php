@@ -154,7 +154,14 @@ class MeasurementCycleController extends Controller
 
         $siklus->update($validated);
 
-        Audit::catat('cycle.update', "Mengubah periode pengukuran {$siklus->name}", 'cycle', (string) $siklus->id, [
+        $aksi = match ($validated['status'] ?? null) {
+            'selesai'    => 'Menandai selesai',
+            'berjalan'   => 'Membuka lagi',
+            'dibatalkan' => 'Membatalkan',
+            default      => 'Mengubah',
+        };
+
+        Audit::catat('cycle.update', "{$aksi} periode pengukuran {$siklus->name}", 'cycle', (string) $siklus->id, [
             'diubah' => array_keys($validated),
         ]);
 

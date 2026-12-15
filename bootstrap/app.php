@@ -12,6 +12,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        // Paling depan: pembatas laju dan Jejak Audit membaca IP pengguna.
+        $middleware->prepend(\App\Http\Middleware\IpAsliPengguna::class);
+
         // CORS — izinkan request dari frontend React
         $middleware->api(prepend: [
             \Illuminate\Http\Middleware\HandleCors::class,
