@@ -171,6 +171,34 @@ class MeasurementCycleController extends Controller
     }
 
     /**
+     * DELETE /api/measurement-cycles/{id} — kopdes saja.
+     *
+     * Hanya untuk periode yang belum punya pengukuran, mis. salah buat atau
+     * sekadar percobaan. Yang sudah ada pengukurannya adalah riwayat
+     * monitoring, jadi cukup ditandai selesai.
+     */
+    public function destroy(string $id): JsonResponse
+    {
+        $siklus = MeasurementCycle::findOrFail($id);
+
+        if ($this->kemajuan($siklus)['sudah'] > 0) {
+            return response()->json([
+                'message' => 'Periode ini sudah punya pengukuran, jadi tidak bisa dihapus. Tandai selesai saja.',
+            ], 409);
+        }
+
+        $siklus->delete();
+
+        Audit::catat('cycle.delete', "Menghapus periode pengukuran {$siklus->name}", 'cycle', (string) $siklus->id, [
+            'period'    => $siklus->period,
+            'starts_on' => $siklus->starts_on->toDateString(),
+            'ends_on'   => $siklus->ends_on->toDateString(),
+        ]);
+
+        return response()->json(['message' => 'Periode pengukuran dihapus.']);
+    }
+
+    /**
      * GET /api/measurement-cycles/{id}/breakdown — rincian per petani.
      *
      * Pengelola saja: isinya kemajuan setiap petani/lokasi berdampingan, yang

@@ -133,6 +133,7 @@ Route::delete('species/{id}', [SpeciesController::class, 'destroy'])->middleware
 Route::get('measurement-cycles', [MeasurementCycleController::class, 'index'])->middleware('jwt');
 Route::post('measurement-cycles', [MeasurementCycleController::class, 'store'])->middleware('jwt:kopdes');
 Route::patch('measurement-cycles/{id}', [MeasurementCycleController::class, 'update'])->middleware('jwt:kopdes');
+Route::delete('measurement-cycles/{id}', [MeasurementCycleController::class, 'destroy'])->middleware('jwt:kopdes');
 Route::get('measurement-cycles/{id}/breakdown', [MeasurementCycleController::class, 'breakdown'])->middleware('jwt:admin,kopdes');
 
 // Jejak audit — admin saja.
