@@ -9,12 +9,21 @@ use App\Models\CarbonFundIncome;
 use App\Models\TreeAdoption;
 use App\Models\CarbonSalary;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
     // GET /api/dashboard/summary — KPI global untuk admin
-    public function summary(): JsonResponse
+    //
+    // Kopdes menerima versi TANPA angka dana, sertifikat, dan buyer
+    // (total_income, total_certs, total_buyers): keuangan dan penjualan
+    // dipegang Koperasi GJR. Field-nya benar-benar tidak dikirim, bukan
+    // sekadar disembunyikan di antarmuka.
+    public function summary(Request $request): JsonResponse
     {
+        $account = $request->attributes->get('account');
+        $lihatPenjualan = $account?->role === 'admin';
+
         // Top 3 kontributor CO2, dihitung dari data gaji karbon periode
         // terakhir per petani (bukan dari Tree langsung, supaya konsisten
         // dengan logika proporsi gaji yang sudah dipakai di tempat lain).
@@ -35,13 +44,16 @@ class DashboardController extends Controller
                 'total_co2_kg'=> $s->total_co2_kg,
             ]);
 
-        return response()->json([
-            'total_trees'    => Tree::count(),
-            'total_co2_kg'   => round(Tree::sum('co2_eq_kg'), 2),
-            'active_farmers' => Farmer::where('status', 'active')->count(),
+        $penjualan = $lihatPenjualan ? [
             'total_income'   => CarbonFundIncome::sum('total_amount'),
             'total_certs'    => TreeAdoption::count(),
             'total_buyers'   => TreeAdoption::distinct('buyer_id')->count('buyer_id'),
+        ] : [];
+
+        return response()->json($penjualan + [
+            'total_trees'    => Tree::count(),
+            'total_co2_kg'   => round(Tree::sum('co2_eq_kg'), 2),
+            'active_farmers' => Farmer::where('status', 'active')->count(),
             'health_summary' => Tree::selectRaw('health_status, COUNT(*) as count')
                                     ->groupBy('health_status')
                                     ->pluck('count', 'health_status'),
@@ -108,12 +120,17 @@ class DashboardController extends Controller
     //
     // Selama baru ada satu survei, hasilnya satu tahun saja. Itu jujur:
     // frontend menyatakan "belum cukup data" alih-alih menggambar tren.
-    public function trend(): JsonResponse
+    public function trend(Request $request): JsonResponse
     {
+        $lihatPenjualan = $request->attributes->get('account')?->role === 'admin';
+
         $ukur = CarbonMeasurement::select('tree_id', 'measurement_date', 'co2_eq_kg')
             ->orderBy('measurement_date')->orderBy('id')
             ->get();
-        $adopsi = TreeAdoption::pluck('adopted_date');
+        // Kopdes tidak melihat jumlah sertifikat terjual: tanpa data adopsi,
+        // `certificates_sold` tidak dikirim dan tahun adopsi tidak ikut
+        // menentukan rentang tahun.
+        $adopsi = $lihatPenjualan ? TreeAdoption::pluck('adopted_date') : collect();
 
         $tahunData = $ukur->pluck('measurement_date')->merge($adopsi)
             ->filter()
@@ -135,12 +152,15 @@ class DashboardController extends Controller
                 $terakhir[$m->tree_id] = (float) $m->co2_eq_kg;
             }
 
-            $baris[] = [
+            $row = [
                 'year'              => $y,
                 'total_co2_ton'     => round(array_sum($terakhir) / 1000, 2),
                 'total_trees'       => count($terakhir),
-                'certificates_sold' => $adopsi->filter(fn ($d) => (string) $d <= $batas)->count(),
             ];
+            if ($lihatPenjualan) {
+                $row['certificates_sold'] = $adopsi->filter(fn ($d) => (string) $d <= $batas)->count();
+            }
+            $baris[] = $row;
         }
 
         return response()->json($baris);

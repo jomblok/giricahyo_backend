@@ -65,8 +65,15 @@ class TreeController extends Controller
     {
         $account = $request->attributes->get('account');
 
-        $query = Tree::with('farmer:id,name,group_coop')
-                     ->with('adoption:tree_id,certificate_no,buyer_name');
+        // Kopdes tidak boleh tahu pohon mana yang sudah dibeli (penjualan
+        // dipegang Koperasi GJR), jadi relasi adopsi dan certificate_no hanya
+        // dimuat/dikirim untuk peran lain.
+        $lihatPenjualan = $account->role !== 'kopdes';
+
+        $query = Tree::with('farmer:id,name,group_coop');
+        if ($lihatPenjualan) {
+            $query->with('adoption:tree_id,certificate_no,buyer_name');
+        }
 
         if ($account->role === 'farmer') {
             $query->where('farmer_id', $account->linked_id);
@@ -92,22 +99,27 @@ class TreeController extends Controller
 
         $trees = $query->orderBy('id')->get();
 
-        return response()->json($trees->map(fn($t) => [
-            'id'            => $t->id,
-            'farmer_id'     => $t->farmer_id,
-            'farmer_name'   => $t->farmer?->name,
-            'species'       => $t->species,
-            'dbh_cm'        => $t->dbh_cm,
-            'height_m'      => $t->height_m,
-            'density_rho'   => $t->density_rho,
-            'latitude'      => $t->latitude,
-            'longitude'     => $t->longitude,
-            'health_status' => $t->health_status,
-            'planted_date'  => $t->planted_date,
-            'last_updated'  => $t->last_updated,
-            'co2_eq_kg'     => $t->co2_eq_kg,
-            'certificate_no'=> $t->adoption?->certificate_no,
-        ]));
+        return response()->json($trees->map(function ($t) use ($lihatPenjualan) {
+            $baris = [
+                'id'            => $t->id,
+                'farmer_id'     => $t->farmer_id,
+                'farmer_name'   => $t->farmer?->name,
+                'species'       => $t->species,
+                'dbh_cm'        => $t->dbh_cm,
+                'height_m'      => $t->height_m,
+                'density_rho'   => $t->density_rho,
+                'latitude'      => $t->latitude,
+                'longitude'     => $t->longitude,
+                'health_status' => $t->health_status,
+                'planted_date'  => $t->planted_date,
+                'last_updated'  => $t->last_updated,
+                'co2_eq_kg'     => $t->co2_eq_kg,
+            ];
+            if ($lihatPenjualan) {
+                $baris['certificate_no'] = $t->adoption?->certificate_no;
+            }
+            return $baris;
+        }));
     }
 
     // GET /api/trees/available — pohon yang BELUM punya sertifikat/adopsi
@@ -175,6 +187,8 @@ class TreeController extends Controller
     public function available(Request $request): JsonResponse
     {
         // Katalog adopsi: hanya buyer (yang memang mengadopsi) dan admin.
+        // Kopdes ditolak: daftar "pohon yang belum punya sertifikat" adalah
+        // kebalikan dari daftar yang terjual, jadi ia membocorkan penjualan.
         //
         // Sebelumnya endpoint ini tidak menyaring peran sama sekali, padahal
         // index() di atasnya menyaring ketat. Akibatnya penyaringan itu bisa
@@ -185,9 +199,9 @@ class TreeController extends Controller
         // Tidak ada satu pun layar petani yang memanggilnya; satu-satunya
         // pemanggil adalah dasbor buyer.
         $account = $request->attributes->get('account');
-        if (! in_array($account->role, ['buyer', 'admin', 'kopdes'], true)) {
+        if (! in_array($account->role, ['buyer', 'admin'], true)) {
             return response()->json([
-                'message' => 'Katalog adopsi hanya untuk pendukung dan pengurus koperasi.',
+                'message' => 'Katalog adopsi hanya untuk pendukung dan Koperasi GJR.',
             ], 403);
         }
 
@@ -268,6 +282,17 @@ class TreeController extends Controller
         $tree->unsetRelation('farmer')
              ->unsetRelation('adoption')
              ->unsetRelation('photos');
+
+        // Kopdes tidak melihat sertifikat maupun buyer pohon ini.
+        if ($request->attributes->get('account')->role === 'kopdes') {
+            return response()->json([
+                'tree'    => $tree,
+                'farmer'  => $farmer,
+                'adoption'=> null,
+                'buyer'   => null,
+                'photos'  => $photos,
+            ]);
+        }
 
         return response()->json([
             'tree'    => $tree,
@@ -755,6 +780,12 @@ class TreeController extends Controller
 
         $adoption = \App\Models\TreeAdoption::where('tree_id', $tree->id)->first();
         if ($adoption !== null) {
+            // Kopdes tidak boleh tahu nomor sertifikat maupun nama buyer-nya.
+            if ($request->attributes->get('account')->role === 'kopdes') {
+                return response()->json([
+                    'message' => "Pohon {$tree->id} tidak bisa dihapus karena terkait data penjualan. Hubungi Koperasi GJR.",
+                ], 409);
+            }
             return response()->json([
                 'message' => "Pohon {$tree->id} tidak bisa dihapus karena masih terikat sertifikat {$adoption->certificate_no} atas nama {$adoption->buyer_name}. Hapus sertifikatnya lebih dulu di menu Sertifikat.",
             ], 409);

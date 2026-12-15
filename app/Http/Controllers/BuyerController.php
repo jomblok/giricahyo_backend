@@ -27,7 +27,7 @@ class BuyerController extends Controller
     {
         $account = $request->attributes->get('account');
 
-        if (! $account->isPengelola() && !($account->role === 'buyer' && $account->linked_id === $id)) {
+        if ($account->role !== 'admin' && !($account->role === 'buyer' && $account->linked_id === $id)) {
             return response()->json(['message' => 'Anda tidak boleh mengubah tautan berbagi ini.'], 403);
         }
 
@@ -51,7 +51,7 @@ class BuyerController extends Controller
     {
         $account = $request->attributes->get('account');
 
-        if (! $account->isPengelola() && !($account->role === 'buyer' && $account->linked_id === $id)) {
+        if ($account->role !== 'admin' && !($account->role === 'buyer' && $account->linked_id === $id)) {
             return response()->json(['message' => 'Anda tidak boleh mengubah tautan berbagi ini.'], 403);
         }
 
@@ -105,7 +105,9 @@ class BuyerController extends Controller
         // Cacat yang sama pernah ada di sini: akun petani memanggil
         // GET /buyers/B001 dan menerima HTTP 200 berisi email buyer beserta
         // seluruh sertifikatnya.
-        $boleh = $account->isPengelola()
+        // Admin saja yang boleh melihat buyer mana pun: kopdes sengaja ditolak
+        // (penjualan dan buyer bukan urusan Koperasi Desa).
+        $boleh = $account->role === 'admin'
               || ($account->role === 'buyer' && $account->linked_id === $id);
 
         if (! $boleh) {

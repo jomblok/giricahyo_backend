@@ -100,8 +100,8 @@ class TreeAdoptionController extends Controller
 
 
     // POST /api/adoptions
-    // Kopdes: bisa membuat sertifikat untuk buyer manapun, paket apapun.
-    // Admin (GJR) tidak membuat sertifikat — ia memverifikasi; route menolaknya.
+    // Admin (Koperasi GJR): menerbitkan sertifikat untuk buyer manapun, paket apapun.
+    // Kopdes tidak boleh membuat sertifikat — route menolaknya.
     // Buyer: HANYA boleh membuat untuk dirinya sendiri (buyer_id dipaksa dari
     // akun yang login, sama seperti pola self-scoping di TreeController —
     // lihat SETUP_INSTRUCTIONS.md), dan hanya paket Tree Adoption 1 pohon.
@@ -139,7 +139,7 @@ class TreeAdoptionController extends Controller
             'buyer_id.exists'   => 'Pendukung yang dipilih tidak ada di basis data.',
         ];
         // Buyer tidak mengirim buyer_id sama sekali (dipaksa dari token);
-        // kopdes wajib mengirimnya.
+        // admin wajib mengirimnya.
         if (!$isBuyer) {
             $rules['buyer_id'] = 'required|exists:buyers,id';
         }
@@ -193,7 +193,7 @@ class TreeAdoptionController extends Controller
             $validated['adopted_date']
         );
 
-        return DB::transaction(function () use ($validated, $buyer, $buyerId, $price, $expiresAt) {
+        return DB::transaction(function () use ($validated, $buyer, $buyerId, $price, $expiresAt, $account) {
             $adoption = TreeAdoption::create([
                 'tree_id'      => $validated['tree_id'],
                 'buyer_id'     => $buyerId,
@@ -211,6 +211,20 @@ class TreeAdoptionController extends Controller
                 // dokumennya bertahun lalu.
                 'certificate_no' => TreeAdoption::generateCertNo($validated['adopted_date']),
             ]);
+
+            // Diterbitkan langsung oleh Koperasi GJR setelah pembayaran
+            // dikonfirmasi, jadi sekaligus terverifikasi. Adopsi mandiri buyer
+            // tetap menunggu verifikasi admin.
+            if ($account->role === 'admin') {
+                $adoption->update(['verified_at' => now(), 'verified_by' => $account->id]);
+                Notification::kirim(
+                    Account::where('role', 'buyer')->where('linked_id', $buyerId)->value('id'),
+                    'sertifikat_diverifikasi',
+                    'Sertifikat baru diterbitkan',
+                    "Sertifikat {$adoption->certificate_no} diterbitkan Koperasi GJR.",
+                    '/dukungan'
+                );
+            }
 
             // Tautkan otomatis ke Dana Karbon hanya kalau harganya dikenali —
             // ini yang menghubungkan sertifikat dengan pemasukan carbon fund
@@ -362,8 +376,8 @@ class TreeAdoptionController extends Controller
         $account  = $request->attributes->get('account');
         $adoption = TreeAdoption::findOrFail($id);
 
-        // Daftar-putih: pengelola (admin/kopdes), atau buyer pemilik sertifikat itu sendiri.
-        $boleh = $account->isPengelola()
+        // Daftar-putih: admin (Koperasi GJR), atau buyer pemilik sertifikat itu sendiri.
+        $boleh = $account->role === 'admin'
               || ($account->role === 'buyer' && $account->linked_id === $adoption->buyer_id);
 
         if (! $boleh) {
@@ -441,7 +455,8 @@ class TreeAdoptionController extends Controller
     /**
      * GET /api/adoptions/expiring — sertifikat yang akan habis dalam N hari.
      *
-     * Dipakai dua tempat: daftar admin, dan pengingat untuk buyer. Ambangnya
+     * Dipakai dua tempat: daftar admin, dan pengingat untuk buyer. Kopdes ditolak
+     * (penjualan bukan urusan Koperasi Desa). Ambangnya
      * 60 hari secara bawaan karena perpanjangan butuh waktu untuk dibicarakan
      * dengan pembeli korporat; buyer perorangan biasanya cukup 30.
      */
@@ -458,7 +473,7 @@ class TreeAdoptionController extends Controller
 
         if ($account->role === 'buyer') {
             $query->where('buyer_id', $account->linked_id);
-        } elseif (! $account->isPengelola()) {
+        } elseif ($account->role !== 'admin') {
             return response()->json(['message' => 'Anda tidak boleh mengakses daftar ini.'], 403);
         }
 

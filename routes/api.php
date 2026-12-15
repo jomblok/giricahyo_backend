@@ -28,7 +28,8 @@ use App\Http\Controllers\CarbonSalaryController;
 |   jwt         → harus login (semua role)
 |   jwt:admin   → hanya admin (Koperasi GJR: memantau + memutuskan)
 |   jwt:kopdes   → hanya kopdes (Koperasi Desa: penginput data)
-|   jwt:admin,kopdes → keduanya (baca bersama)
+|   jwt:admin,kopdes → keduanya (baca bersama; BUKAN untuk data buyer,
+|                       sertifikat/penjualan, dan dana — itu admin saja)
 |   jwt:farmer  → hanya petani
 |   jwt:buyer   → hanya buyer
 |   -            → publik, tidak perlu login
@@ -59,6 +60,8 @@ Route::get('public/stats', [PublicController::class, 'stats']);
 Route::get('dampak-publik/{token}', [BuyerController::class, 'dampakPublik']);
 
 // ── Dashboard & KPI (admin & kopdes) ─────────────────────────────────────────
+// Kopdes menerima versi tanpa angka dana, sertifikat, dan buyer — disaring di
+// DashboardController, bukan di sini, karena endpoint-nya dipakai bersama.
 Route::middleware('jwt:admin,kopdes')->group(function () {
     Route::get('dashboard/summary', [DashboardController::class, 'summary']);
     Route::get('dashboard/trend',   [DashboardController::class, 'trend']);
@@ -104,7 +107,10 @@ Route::middleware('jwt:kopdes')->group(function () {
 });
 
 // ── Buyer ─────────────────────────────────────────────────────────────────────
-Route::middleware('jwt:admin,kopdes')->group(function () {
+// Kopdes TIDAK boleh melihat data buyer (dan berapa yang sudah terjual):
+// penjualan dan keuangan dipegang Koperasi GJR. Buyer hanya miliknya sendiri
+// (dicek di BuyerController).
+Route::middleware('jwt:admin')->group(function () {
     Route::get('buyers', [BuyerController::class, 'index']);
 });
 Route::middleware('jwt')->group(function () {
@@ -144,25 +150,28 @@ Route::middleware('jwt:admin')->prefix('accounts')->group(function () {
 });
 
 // ── Carbon Fund ───────────────────────────────────────────────────────────────
-// Baca: admin & kopdes. Tulis (catat dana masuk): kopdes saja.
-Route::middleware('jwt:admin,kopdes')->group(function () {
+// Seluruhnya admin (Koperasi GJR): keuangan dipegang KGJR (SOP-GK-07), kopdes
+// tidak melihat maupun mencatat dana. Petani membaca agregatnya lewat
+// carbon-fund/transparansi (di atas), bukan lewat rute-rute ini.
+Route::middleware('jwt:admin')->group(function () {
     Route::get('carbon-fund/income',       [CarbonFundController::class, 'income']);
     Route::get('carbon-fund/distribution', [CarbonFundController::class, 'distribution']);
     Route::get('carbon-fund/summary',      [CarbonFundController::class, 'summary']);
 });
-Route::middleware('jwt:kopdes')->group(function () {
+Route::middleware('jwt:admin')->group(function () {
     Route::post('carbon-fund/income',      [CarbonFundController::class, 'storeIncome']);
     Route::patch('carbon-fund/income/{id}', [CarbonFundController::class, 'updateIncome']);
     Route::delete('carbon-fund/income/{id}', [CarbonFundController::class, 'destroyIncome']);
 });
 
 // ── Sertifikat / Adopsi pohon ─────────────────────────────────────────────────
-// GET: admin & kopdes. Verifikasi/pembatalan: admin (GJR) saja. POST: buyer
-// mengadopsi mandiri (satu pohon dari katalog), kopdes membuat sertifikat apa
-// pun untuk buyer mana pun; keduanya dipisah di dalam
-// TreeAdoptionController::store() sendiri (role dari token, bukan dari body
-// request). Admin tidak menginput, jadi ditolak di sini.
-Route::get('adoptions', [TreeAdoptionController::class, 'index'])->middleware('jwt:admin,kopdes');
+// GET: admin saja (kopdes tidak melihat penjualan). Verifikasi/pembatalan: admin (GJR) saja. POST: buyer
+// mengadopsi mandiri (satu pohon dari katalog), admin (Koperasi GJR)
+// menerbitkan sertifikat apa pun untuk buyer mana pun; keduanya dipisah di
+// dalam TreeAdoptionController::store() (role dari token, bukan dari body).
+// Kopdes tidak menerbitkan sertifikat: penerbitan terkait dana masuk, dan dana
+// dikelola Koperasi GJR (SOP-GK-07).
+Route::get('adoptions', [TreeAdoptionController::class, 'index'])->middleware('jwt:admin');
 Route::middleware('jwt:admin')->group(function () {
     Route::patch('adoptions/{id}/verify', [TreeAdoptionController::class, 'verify']);
     // Admin SAJA, sengaja tidak dibuka untuk buyer meskipun buyer boleh
@@ -171,7 +180,7 @@ Route::middleware('jwt:admin')->group(function () {
     // Baris dana masuk yang tertaut ikut terhapus — lihat destroy().
     Route::delete('adoptions/{id}', [TreeAdoptionController::class, 'destroy']);
 });
-Route::post('adoptions', [TreeAdoptionController::class, 'store'])->middleware('jwt:kopdes,buyer');
+Route::post('adoptions', [TreeAdoptionController::class, 'store'])->middleware('jwt:admin,buyer');
 
 // ── Laporan lapangan petani ───────────────────────────────────────────────────
 // Bagian "Reporting" dan "Verification" dari MRV. Sebelum ini petani tidak bisa

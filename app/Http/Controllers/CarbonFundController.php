@@ -190,8 +190,9 @@ class CarbonFundController extends Controller
     {
         $account = $request->attributes->get('account');
 
-        if (! $account->isPengelola() && $account->role !== 'farmer') {
-            return response()->json(['message' => 'Halaman ini untuk petani dan pengurus koperasi.'], 403);
+        // Kopdes tidak termasuk: dana dipegang Koperasi GJR (admin).
+        if (! in_array($account->role, ['admin', 'farmer'], true)) {
+            return response()->json(['message' => 'Halaman ini untuk petani dan Koperasi GJR.'], 403);
         }
 
         $tahun = (int) ($request->input('year') ?: now()->year);
