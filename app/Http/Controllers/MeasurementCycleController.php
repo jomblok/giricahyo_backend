@@ -64,7 +64,7 @@ class MeasurementCycleController extends Controller
         // pendukung dari luar.
         if (! $account->isPengelola() && $account->role !== 'farmer') {
             return response()->json([
-                'message' => 'Periode pengukuran hanya untuk pengurus koperasi dan petani.',
+                'message' => 'Periode pengukuran hanya untuk pengurus dan petani.',
             ], 403);
         }
 
@@ -99,12 +99,12 @@ class MeasurementCycleController extends Controller
             'ends_on'   => 'required|date|after_or_equal:starts_on',
             'notes'     => 'nullable|string|max:1000',
         ], [
-            'name.required'          => 'Nama periode wajib diisi.',
-            'period.required'        => 'Kode periode wajib diisi.',
-            'period.unique'          => 'Kode periode itu sudah dipakai.',
-            'starts_on.required'     => 'Tanggal mulai wajib diisi.',
-            'ends_on.required'       => 'Tanggal selesai wajib diisi.',
-            'ends_on.after_or_equal' => 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
+            'name.required'          => 'Isi nama periode.',
+            'period.required'        => 'Isi kode periode.',
+            'period.unique'          => 'Kode periode ini sudah dipakai.',
+            'starts_on.required'     => 'Isi tanggal mulai.',
+            'ends_on.required'       => 'Isi tanggal selesai.',
+            'ends_on.after_or_equal' => 'Tanggal selesai harus sama atau setelah tanggal mulai.',
         ]);
 
         $siklus = MeasurementCycle::create([
@@ -135,7 +135,7 @@ class MeasurementCycleController extends Controller
             'status'    => 'sometimes|required|in:berjalan,selesai,dibatalkan',
             'notes'     => 'sometimes|nullable|string|max:1000',
         ], [
-            'status.in' => 'Status periode hanya boleh berjalan, selesai, atau dibatalkan.',
+            'status.in' => 'Pilih status: berjalan, selesai, atau dibatalkan.',
         ]);
 
         if (empty($validated)) {
@@ -148,7 +148,7 @@ class MeasurementCycleController extends Controller
         $selesai = $validated['ends_on']   ?? $siklus->ends_on->toDateString();
         if ($selesai < $mulai) {
             return response()->json([
-                'message' => 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
+                'message' => 'Tanggal selesai harus sama atau setelah tanggal mulai.',
             ], 422);
         }
 

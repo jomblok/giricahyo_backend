@@ -41,19 +41,19 @@ class TreeController extends Controller
         if ($account->role === 'farmer') {
             return $tree->farmer_id === $account->linked_id
                 ? null
-                : response()->json(['message' => 'Anda tidak boleh mengakses pohon petani lain.'], 403);
+                : response()->json(['message' => 'Anda tidak punya akses ke pohon petani lain.'], 403);
         }
 
         if ($account->role === 'buyer') {
             if ($forWrite) {
-                return response()->json(['message' => 'Buyer tidak boleh mengubah data pohon.'], 403);
+                return response()->json(['message' => 'Pendukung tidak bisa mengubah data pohon.'], 403);
             }
             return $tree->adoption && $tree->adoption->buyer_id === $account->linked_id
                 ? null
-                : response()->json(['message' => 'Anda hanya bisa melihat pohon yang Anda adopsi.'], 403);
+                : response()->json(['message' => 'Anda hanya bisa melihat pohon yang Anda dukung.'], 403);
         }
 
-        return response()->json(['message' => 'Akses ditolak.'], 403);
+        return response()->json(['message' => 'Anda tidak punya akses.'], 403);
     }
 
     // GET /api/trees — daftar semua pohon + nama petani
@@ -201,7 +201,7 @@ class TreeController extends Controller
         $account = $request->attributes->get('account');
         if (! in_array($account->role, ['buyer', 'admin'], true)) {
             return response()->json([
-                'message' => 'Katalog adopsi hanya untuk pendukung dan Koperasi GJR.',
+                'message' => 'Daftar pohon untuk didukung hanya untuk Pendukung dan Koperasi GJR.',
             ], 403);
         }
 
@@ -339,11 +339,11 @@ class TreeController extends Controller
             'dbh_cm'           => 'nullable|numeric|min:0.1|max:1000',
             'height_m'         => 'nullable|numeric|min:0.1|max:150',
         ], [
-            'measurement_date.before_or_equal' => 'Tanggal pengukuran tidak boleh di masa depan.',
-            'photo_url.required' => 'URL Foto atau data gambar wajib diisi.',
-            'photo_url.max'      => 'Ukuran foto terlalu besar. Perkecil gambar lalu coba lagi.',
-            'photo_url.regex'    => 'Foto harus berupa tautan http/https atau gambar yang diunggah langsung.',
-            'dbh_cm.max'         => 'DBH di luar batas wajar (maksimal 1000 cm).',
+            'measurement_date.before_or_equal' => 'Tanggal pengukuran tidak boleh setelah hari ini.',
+            'photo_url.required' => 'Isi tautan foto atau unggah gambar.',
+            'photo_url.max'      => 'Foto terlalu besar. Perkecil fotonya lalu coba lagi.',
+            'photo_url.regex'    => 'Foto harus berupa tautan atau gambar yang diunggah.',
+            'dbh_cm.max'         => 'Diameter di luar batas wajar (maksimal 1000 cm).',
             'height_m.max'       => 'Tinggi pohon di luar batas wajar (maksimal 150 m).',
         ]);
 
@@ -376,7 +376,7 @@ class TreeController extends Controller
         $jumlahFoto = $tree->photos()->count();
         if ($jumlahFoto >= self::MAKS_FOTO_PER_POHON) {
             return response()->json([
-                'message' => "Pohon {$tree->id} sudah punya {$jumlahFoto} foto (batas " . self::MAKS_FOTO_PER_POHON . "). Hapus foto lama lebih dulu sebelum menambah yang baru.",
+                'message' => "Pohon {$tree->id} sudah punya {$jumlahFoto} foto (batas " . self::MAKS_FOTO_PER_POHON . "). Hapus foto lama dulu.",
             ], 422);
         }
 
@@ -434,8 +434,8 @@ class TreeController extends Controller
 
         return response()->json([
             'message' => $ukuranDiabaikan
-                ? 'Foto tersimpan. Ukuran DBH/tinggi tidak dicatat: ukuran pohon hanya dicatat oleh Kopdes.'
-                : 'Foto perkembangan pohon berhasil ditambahkan.',
+                ? 'Foto tersimpan. Diameter dan tinggi tidak dicatat, karena hanya Kopdes yang boleh mengisinya.'
+                : 'Foto perkembangan ditambahkan.',
             'photo'            => $photo,
             'ukuran_diabaikan' => $ukuranDiabaikan,
         ], 201);
@@ -531,15 +531,15 @@ class TreeController extends Controller
             // lima field tanggal lain tertinggal tanpa batas sama sekali.
             'planted_date' => 'required|date|before_or_equal:today',
         ], [
-            'farmer_id.exists'    => 'Petani yang dipilih tidak ditemukan di database.',
-            'farmer_id.required'  => 'Petani wajib dipilih.',
-            'species.required'    => 'Jenis pohon wajib dipilih.',
-            'dbh_cm.required'     => 'Ukuran DBH wajib diisi.',
-            'height_m.required'    => 'Tinggi pohon wajib diisi.',
-            'density_rho.required'=> 'Densitas kayu wajib diisi.',
-            'planted_date.before_or_equal' => 'Tanggal tanam tidak boleh di masa depan.',
-            'latitude.between'    => 'Koordinat Lintang (Latitude) di luar jangkauan.',
-            'longitude.between'   => 'Koordinat Bujur (Longitude) di luar jangkauan.',
+            'farmer_id.exists'    => 'Petani tidak ditemukan.',
+            'farmer_id.required'  => 'Pilih petani.',
+            'species.required'    => 'Pilih jenis pohon.',
+            'dbh_cm.required'     => 'Isi diameter batang.',
+            'height_m.required'    => 'Isi tinggi pohon.',
+            'density_rho.required'=> 'Isi kepadatan kayu.',
+            'planted_date.before_or_equal' => 'Tanggal tanam tidak boleh setelah hari ini.',
+            'latitude.between'    => 'Lintang harus antara -90 dan 90.',
+            'longitude.between'   => 'Bujur harus antara -180 dan 180.',
         ]);
 
         // Diambil SEBELUM closure: $request tidak ikut tertangkap use(), dan
@@ -579,7 +579,7 @@ class TreeController extends Controller
             ]);
 
             return response()->json([
-                'message' => 'Pohon berhasil ditambahkan.',
+                'message' => 'Pohon ditambahkan.',
                 'tree'    => $tree,
                 'carbon'  => $carbon,
                 'qr_url'  => url("/pohon/{$tree->id}"),
@@ -620,7 +620,7 @@ class TreeController extends Controller
         $tree    = Tree::findOrFail($id);
 
         if ($account->role === 'farmer' && $tree->farmer_id !== $account->linked_id) {
-            return response()->json(['message' => 'Anda tidak boleh mengakses pohon petani lain.'], 403);
+            return response()->json(['message' => 'Anda tidak punya akses ke pohon petani lain.'], 403);
         }
 
         if ($account->role === 'buyer') {
@@ -628,7 +628,7 @@ class TreeController extends Controller
                 ->where('tree_id', $tree->id)
                 ->exists();
             if (! $punya) {
-                return response()->json(['message' => 'Anda hanya bisa melihat pohon yang Anda adopsi.'], 403);
+                return response()->json(['message' => 'Anda hanya bisa melihat pohon yang Anda dukung.'], 403);
             }
         }
 
@@ -673,14 +673,14 @@ class TreeController extends Controller
             'health_status' => 'sometimes|required|in:baik,sedang,buruk',
             'planted_date'  => 'sometimes|required|date|before_or_equal:today',
         ], [
-            'farmer_id.exists'             => 'Petani yang dipilih tidak ada di basis data.',
-            'dbh_cm.max'                   => 'DBH di luar batas wajar (maksimal 1000 cm).',
+            'farmer_id.exists'             => 'Petani tidak ditemukan.',
+            'dbh_cm.max'                   => 'Diameter di luar batas wajar (maksimal 1000 cm).',
             'height_m.max'                 => 'Tinggi pohon di luar batas wajar (maksimal 150 m).',
-            'density_rho.min'              => 'Densitas kayu di luar jangkauan wajar (0,1 - 1,5).',
-            'density_rho.max'              => 'Densitas kayu di luar jangkauan wajar (0,1 - 1,5).',
-            'latitude.between'             => 'Koordinat Lintang di luar jangkauan.',
-            'longitude.between'            => 'Koordinat Bujur di luar jangkauan.',
-            'planted_date.before_or_equal' => 'Tanggal tanam tidak boleh di masa depan.',
+            'density_rho.min'              => 'Kepadatan kayu harus antara 0,1 dan 1,5.',
+            'density_rho.max'              => 'Kepadatan kayu harus antara 0,1 dan 1,5.',
+            'latitude.between'             => 'Lintang harus antara -90 dan 90.',
+            'longitude.between'            => 'Bujur harus antara -180 dan 180.',
+            'planted_date.before_or_equal' => 'Tanggal tanam tidak boleh setelah hari ini.',
         ]);
 
         if (empty($validated)) {
@@ -748,9 +748,9 @@ class TreeController extends Controller
             'last_updated'  => now()->toDateString(),
         ]);
 
-        Audit::catat('tree.health', "Mengubah kondisi pohon {$tree->id} jadi {$request->health_status}", 'tree', $tree->id);
+        Audit::catat('tree.health', "Mengubah kondisi pohon {$tree->id} jadi " . ucfirst($request->health_status), 'tree', $tree->id);
 
-        return response()->json(['message' => 'Status kesehatan pohon diperbarui.', 'tree' => $tree]);
+        return response()->json(['message' => 'Kondisi pohon diperbarui.', 'tree' => $tree]);
     }
 
     // DELETE /api/trees/{id} — admin saja.
@@ -783,11 +783,11 @@ class TreeController extends Controller
             // Kopdes tidak boleh tahu nomor sertifikat maupun nama buyer-nya.
             if ($request->attributes->get('account')->role === 'kopdes') {
                 return response()->json([
-                    'message' => "Pohon {$tree->id} tidak bisa dihapus karena terkait data penjualan. Hubungi Koperasi GJR.",
+                    'message' => "Pohon {$tree->id} tidak bisa dihapus karena terkait data dukungan. Hubungi Koperasi GJR.",
                 ], 409);
             }
             return response()->json([
-                'message' => "Pohon {$tree->id} tidak bisa dihapus karena masih terikat sertifikat {$adoption->certificate_no} atas nama {$adoption->buyer_name}. Hapus sertifikatnya lebih dulu di menu Sertifikat.",
+                'message' => "Pohon {$tree->id} tidak bisa dihapus karena masih punya sertifikat {$adoption->certificate_no} atas nama {$adoption->buyer_name}. Hapus sertifikatnya dulu di menu Sertifikat.",
             ], 409);
         }
 

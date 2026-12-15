@@ -14,20 +14,20 @@ class JwtMiddleware
         try {
             $account = JWTAuth::parseToken()->authenticate();
         } catch (JWTException $e) {
-            return response()->json(['message' => 'Token tidak valid atau sudah kadaluarsa. Silakan login ulang.'], 401);
+            return response()->json(['message' => 'Sesi Anda sudah berakhir. Silakan masuk lagi.'], 401);
         }
 
         if (! $account) {
-            return response()->json(['message' => 'Akun tidak ditemukan.'], 401);
+            return response()->json(['message' => 'Akun tidak ditemukan. Silakan masuk lagi.'], 401);
         }
 
         if ($account->deactivated) {
-            return response()->json(['message' => 'Akun telah dinonaktifkan.'], 403);
+            return response()->json(['message' => 'Akun Anda dinonaktifkan. Hubungi pengurus Koperasi GJR.'], 403);
         }
 
         // Kalau route memerlukan role tertentu (e.g. middleware('jwt:admin'))
         if (! empty($roles) && ! in_array($account->role, $roles)) {
-            return response()->json(['message' => 'Akses ditolak. Role tidak sesuai.'], 403);
+            return response()->json(['message' => 'Anda tidak punya akses ke halaman ini.'], 403);
         }
 
         // Taruh data akun di request attributes (BUKAN ->merge(), karena

@@ -69,7 +69,7 @@ class TreeAdoptionController extends Controller
         $account = $request->attributes->get('account');
 
         if ($account->role !== 'farmer') {
-            return response()->json(['message' => 'Daftar ini untuk petani.'], 403);
+            return response()->json(['message' => 'Daftar ini hanya untuk petani.'], 403);
         }
 
         $idPohon = Tree::where('farmer_id', $account->linked_id)->pluck('id');
@@ -110,8 +110,13 @@ class TreeAdoptionController extends Controller
         $account = $request->attributes->get('account');
         $isBuyer = $account->role === 'buyer';
 
+        // Basic Carbon Contribution = dukungan kolektif ke Dana Karbon, TIDAK
+        // terikat pohon (Tarif v2 Tabel 2.1). tree_id yang terkirim diabaikan
+        // dan disimpan NULL. Hanya paket Tree Adoption yang wajib memilih pohon.
+        $isBasic = str_starts_with((string) $request->input('package_name'), 'Basic Carbon Contribution');
+
         $rules = [
-            'tree_id'      => 'required|exists:trees,id|unique:tree_adoptions,tree_id',
+            'tree_id'      => $isBasic ? 'nullable' : 'required|exists:trees,id|unique:tree_adoptions,tree_id',
             // max: sebelumnya tidak ada sama sekali. Akibatnya kiriman string
             // sepanjang apa pun diteruskan langsung ke kolom varchar, dan
             // pelanggaran panjangnya baru ketahuan sebagai galat SQL mentah
@@ -130,13 +135,15 @@ class TreeAdoptionController extends Controller
             'adopted_date' => 'required|date|before_or_equal:today',
         ];
         $pesan = [
-            'tree_id.required'  => 'Pohon wajib dipilih.',
-            'tree_id.exists'    => 'Pohon yang dipilih tidak ada di basis data.',
-            'tree_id.unique'    => 'Pohon ini sudah punya sertifikat adopsi.',
-            'adopted_date.required'        => 'Tanggal adopsi wajib diisi.',
-            'adopted_date.before_or_equal' => 'Tanggal adopsi tidak boleh di masa depan.',
-            'buyer_id.required' => 'Pendukung wajib dipilih.',
-            'buyer_id.exists'   => 'Pendukung yang dipilih tidak ada di basis data.',
+            'tree_id.required'  => 'Pilih pohon yang akan didukung.',
+            'tree_id.exists'    => 'Pohon tidak ditemukan.',
+            'tree_id.unique'    => 'Pohon ini sudah punya sertifikat.',
+            'package_name.required' => 'Pilih paket lebih dulu.',
+            'adopted_date.required'        => 'Isi tanggal.',
+            'adopted_date.date'            => 'Tanggal tidak valid.',
+            'adopted_date.before_or_equal' => 'Tanggal tidak boleh setelah hari ini.',
+            'buyer_id.required' => 'Pilih pendukung lebih dulu.',
+            'buyer_id.exists'   => 'Pendukung tidak ditemukan.',
         ];
         // Buyer tidak mengirim buyer_id sama sekali (dipaksa dari token);
         // admin wajib mengirimnya.
@@ -144,6 +151,7 @@ class TreeAdoptionController extends Controller
             $rules['buyer_id'] = 'required|exists:buyers,id';
         }
         $validated = $request->validate($rules, $pesan);
+        $treeId    = $isBasic ? null : ($validated['tree_id'] ?? null);
 
         // Hanya dua paket yang dijual (Tarif v2): Basic Carbon Contribution dan
         // Tree Adoption Package. Tingkatnya wajib dikenal, supaya harga dan
@@ -153,7 +161,7 @@ class TreeAdoptionController extends Controller
             || $validated['package_name'] === self::BUYER_SELF_SERVE_PACKAGE;
         if (! $isBuyer && (! $paketDijual || ! $tierDikenal)) {
             throw ValidationException::withMessages([
-                'package_name' => ['Paket tidak tersedia. Pilih Basic Carbon Contribution atau Tree Adoption Package beserta tingkatnya.'],
+                'package_name' => ['Paket belum tersedia. Pilih Basic Carbon atau Tree Adoption beserta tingkatnya.'],
             ]);
         }
 
@@ -165,7 +173,7 @@ class TreeAdoptionController extends Controller
 
             if (! $namaBoleh) {
                 throw ValidationException::withMessages([
-                    'package_name' => ['Paket "' . $nama . '" hanya bisa diterbitkan koperasi. Hubungi pengurus koperasi.'],
+                    'package_name' => ['Paket "' . $nama . '" hanya bisa diterbitkan Koperasi GJR. Hubungi pengurus.'],
                 ]);
             }
 
@@ -173,7 +181,7 @@ class TreeAdoptionController extends Controller
             // tidak bisa ditentukan dan sertifikat terbit tanpa nilai.
             if ($nama === self::BUYER_SELF_SERVE_PACKAGE && ! in_array($tier, self::BUYER_SELF_SERVE_TIERS, true)) {
                 throw ValidationException::withMessages([
-                    'package_tier' => ['Pilih paket TAP Dasar, TAP Plus, atau TAP Premium.'],
+                    'package_tier' => ['Pilih TAP Dasar, TAP Plus, atau TAP Premium.'],
                 ]);
             }
 
@@ -193,9 +201,9 @@ class TreeAdoptionController extends Controller
             $validated['adopted_date']
         );
 
-        return DB::transaction(function () use ($validated, $buyer, $buyerId, $price, $expiresAt, $account) {
+        return DB::transaction(function () use ($validated, $buyer, $buyerId, $price, $expiresAt, $account, $treeId) {
             $adoption = TreeAdoption::create([
-                'tree_id'      => $validated['tree_id'],
+                'tree_id'      => $treeId,
                 'buyer_id'     => $buyerId,
                 'buyer_name'   => $buyer->name,
                 'adopted_date' => $validated['adopted_date'],
@@ -256,7 +264,7 @@ class TreeAdoptionController extends Controller
             ]);
 
             return response()->json([
-                'message'  => 'Sertifikat adopsi berhasil dibuat.',
+                'message'  => 'Sertifikat dibuat.',
                 'adoption' => $adoption->load(['tree.farmer', 'tree.jenis:name,scientific_name', 'buyer']),
             ], 201);
         });
@@ -278,7 +286,7 @@ class TreeAdoptionController extends Controller
 
         if ($berubah === 0) {
             return response()->json([
-                'message' => "Sertifikat {$adoption->certificate_no} sudah diverifikasi sebelumnya.",
+                'message' => "Sertifikat {$adoption->certificate_no} sudah diverifikasi.",
             ], 422);
         }
         $adoption->refresh();
@@ -287,7 +295,9 @@ class TreeAdoptionController extends Controller
             Account::where('role', 'buyer')->where('linked_id', $adoption->buyer_id)->value('id'),
             'sertifikat_diverifikasi',
             'Sertifikat Anda terverifikasi',
-            "Sertifikat {$adoption->certificate_no} untuk pohon {$adoption->tree_id} sudah diverifikasi Koperasi GJR.",
+            $adoption->tree_id
+                ? "Sertifikat {$adoption->certificate_no} untuk pohon {$adoption->tree_id} sudah diverifikasi Koperasi GJR."
+                : "Sertifikat {$adoption->certificate_no} sudah diverifikasi Koperasi GJR.",
             '/dukungan'
         );
 
@@ -297,7 +307,7 @@ class TreeAdoptionController extends Controller
         ]);
 
         return response()->json([
-            'message'  => 'Sertifikat ditandai terverifikasi.',
+            'message'  => 'Sertifikat sudah diverifikasi.',
             'adoption' => $adoption->load(['tree.farmer', 'tree.jenis:name,scientific_name', 'buyer']),
         ]);
     }
@@ -382,36 +392,36 @@ class TreeAdoptionController extends Controller
 
         if (! $boleh) {
             return response()->json([
-                'message' => 'Anda tidak boleh memperpanjang sertifikat ini.',
+                'message' => 'Anda tidak punya akses untuk memperpanjang sertifikat ini.',
             ], 403);
+        }
+
+        // Sertifikat yang belum diverifikasi belum aktif, jadi belum ada masa
+        // berlaku yang bisa diperpanjang. Daftar expiring() juga menyembunyikannya.
+        if (! $adoption->verified_at) {
+            return response()->json([
+                'message' => 'Sertifikat ini belum diverifikasi Koperasi GJR. Tunggu verifikasi dulu.',
+            ], 422);
         }
 
         if (! $adoption->expires_at) {
             return response()->json([
-                'message' => 'Sertifikat ini tidak punya batas waktu, jadi tidak perlu diperpanjang.',
+                'message' => 'Sertifikat ini tidak ada batas waktunya, jadi tidak perlu diperpanjang.',
             ], 422);
         }
 
-        $bulan = TreeAdoption::resolveMonths($adoption->package_name, $adoption->package_tier);
+        $rencana = self::rencanaPerpanjangan($adoption);
 
-        if (! $bulan) {
+        if (! $rencana) {
             return response()->json([
-                'message' => "Durasi paket \"{$adoption->package_name}\" belum terdaftar, jadi perpanjangannya tidak bisa dihitung otomatis. Hubungi pengurus koperasi.",
+                'message' => "Masa paket \"{$adoption->package_name}\" belum terdaftar. Hubungi pengurus Koperasi GJR.",
             ], 422);
         }
 
-        $price = TreeAdoption::resolvePrice($adoption->package_name, $adoption->package_tier);
+        $price = $rencana['price'];
 
-        return DB::transaction(function () use ($adoption, $bulan, $price) {
-            $mulai = \Carbon\Carbon::parse($adoption->expires_at);
-
-            // Kalau sudah terlanjur lewat, sambungan dimulai dari hari ini —
-            // kalau tidak, buyer membayar untuk masa yang sudah berlalu.
-            if ($mulai->isPast()) {
-                $mulai = \Carbon\Carbon::today();
-            }
-
-            $habisBaru = $mulai->copy()->addMonthsNoOverflow($bulan);
+        return DB::transaction(function () use ($adoption, $price, $rencana) {
+            $habisBaru = $rencana['habis_baru'];
 
             $habisLama = $adoption->expires_at?->toDateString();
             $adoption->update(['expires_at' => $habisBaru->toDateString()]);
@@ -453,6 +463,39 @@ class TreeAdoptionController extends Controller
     }
 
     /**
+     * Rencana perpanjangan satu sertifikat: berapa bulan, berapa harga, dan
+     * tanggal berakhir yang baru. Dipakai renew() dan daftar expiring() — satu
+     * rumus, supaya dialog konfirmasi di layar selalu persis sama dengan yang
+     * dicatat saat tombolnya ditekan.
+     *
+     * Disambung dari tanggal habis yang LAMA. Kalau sudah terlanjur lewat,
+     * dimulai dari hari ini — kalau tidak, pendukung membayar masa yang sudah
+     * berlalu.
+     */
+    private static function rencanaPerpanjangan(TreeAdoption $adoption): ?array
+    {
+        if (! $adoption->expires_at) {
+            return null;
+        }
+
+        $bulan = TreeAdoption::resolveMonths($adoption->package_name, $adoption->package_tier);
+        if (! $bulan) {
+            return null;
+        }
+
+        $mulai = \Carbon\Carbon::parse($adoption->expires_at)->startOfDay();
+        if ($mulai->lt(\Carbon\Carbon::today())) {
+            $mulai = \Carbon\Carbon::today();
+        }
+
+        return [
+            'months'     => $bulan,
+            'price'      => TreeAdoption::resolvePrice($adoption->package_name, $adoption->package_tier),
+            'habis_baru' => $mulai->copy()->addMonthsNoOverflow($bulan),
+        ];
+    }
+
+    /**
      * GET /api/adoptions/expiring — sertifikat yang akan habis dalam N hari.
      *
      * Dipakai dua tempat: daftar admin, dan pengingat untuk buyer. Kopdes ditolak
@@ -466,18 +509,32 @@ class TreeAdoptionController extends Controller
         $hari    = min(365, max(1, (int) ($request->days ?? 60)));
         $batas   = now()->addDays($hari)->toDateString();
 
+        // Hanya sertifikat yang sudah diverifikasi: yang belum diverifikasi
+        // belum aktif, jadi tidak ada "masa berlaku" yang perlu diperpanjang.
         $query = TreeAdoption::with('tree:id,species')
             ->whereNotNull('expires_at')
+            ->whereNotNull('verified_at')
             ->whereDate('expires_at', '<=', $batas)
             ->orderBy('expires_at');
 
         if ($account->role === 'buyer') {
             $query->where('buyer_id', $account->linked_id);
         } elseif ($account->role !== 'admin') {
-            return response()->json(['message' => 'Anda tidak boleh mengakses daftar ini.'], 403);
+            return response()->json(['message' => 'Anda tidak punya akses ke daftar ini.'], 403);
         }
 
         $daftar = $query->limit(200)->get();
+
+        // Rincian perpanjangan ikut dikirim agar dialog konfirmasi bisa
+        // menampilkan harga, masa tambahan, dan tanggal baru sebelum dibayar.
+        $daftar->each(function (TreeAdoption $a) {
+            $r = self::rencanaPerpanjangan($a);
+            $a->setAttribute('renewal', $r ? [
+                'months'         => $r['months'],
+                'price'          => $r['price'],
+                'new_expires_at' => $r['habis_baru']->toDateString(),
+            ] : null);
+        });
 
         return response()->json([
             'adoptions' => $daftar,

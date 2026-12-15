@@ -41,7 +41,7 @@ return Application::configure(basePath: dirname(__DIR__))
             if ($request->is('api/*')) {
                 if ($e instanceof \Illuminate\Validation\ValidationException) {
                     return response()->json([
-                        'message' => 'Data yang dikirim tidak valid.',
+                        'message' => 'Isian belum benar. Periksa lagi lalu coba kirim.',
                         'errors'  => $e->errors(),
                     ], 422);
                 }
@@ -64,12 +64,37 @@ return Application::configure(basePath: dirname(__DIR__))
                     // header Retry-After dipertahankan lewat getHeaders().
                     if ($e->getStatusCode() === 429) {
                         return response()->json(
-                            ['message' => 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.'],
+                            ['message' => 'Terlalu banyak percobaan. Tunggu sebentar, lalu coba lagi.'],
                             429,
                             $e->getHeaders()
                         );
                     }
-                    return response()->json(['message' => $e->getMessage()], $e->getStatusCode());
+                    // Pesan bawaan kerangka kerja berbahasa Inggris ("The route ...
+                    // could not be found.", "This action is unauthorized."), jadi
+                    // diganti per kode status. Isi galatnya tidak ikut diteruskan.
+                    $pesanUmum = [
+                        401 => 'Silakan masuk dulu.',
+                        403 => 'Anda tidak punya akses.',
+                        404 => 'Alamat tidak ditemukan.',
+                        405 => 'Cara akses ini tidak didukung.',
+                        413 => 'Berkas terlalu besar. Perkecil lalu coba lagi.',
+                        419 => 'Sesi habis. Muat ulang halaman lalu coba lagi.',
+                        503 => 'Layanan sedang dalam perawatan. Coba lagi nanti.',
+                    ][$e->getStatusCode()] ?? null;
+
+                    return response()->json(
+                        ['message' => $pesanUmum ?? 'Terjadi kesalahan. Coba lagi nanti.'],
+                        $e->getStatusCode(),
+                        $e->getHeaders()
+                    );
+                }
+
+                // Galat tak terduga (500). Saat APP_DEBUG menyala, biarkan
+                // bawaan Laravel supaya pengembang melihat penyebabnya.
+                if (! config('app.debug')
+                    && ! $e instanceof \Illuminate\Auth\AuthenticationException
+                    && ! $e instanceof \Illuminate\Http\Exceptions\HttpResponseException) {
+                    return response()->json(['message' => 'Terjadi kesalahan di server. Coba lagi nanti.'], 500);
                 }
             }
         });

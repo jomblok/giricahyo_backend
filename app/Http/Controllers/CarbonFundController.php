@@ -54,8 +54,8 @@ class CarbonFundController extends Controller
             'qty'        => 'required|integer|min:1',
             'unit_price' => 'required|numeric|min:0',
         ], [
-            'date.required'        => 'Tanggal wajib diisi.',
-            'date.before_or_equal' => 'Tanggal dana masuk tidak boleh di masa depan.',
+            'date.required'        => 'Isi tanggal.',
+            'date.before_or_equal' => 'Tanggal dana masuk tidak boleh setelah hari ini.',
         ]);
 
         $income = CarbonFundIncome::create([
@@ -68,7 +68,7 @@ class CarbonFundController extends Controller
             'total' => (float) $income->total_amount,
         ]);
 
-        return response()->json(['message' => 'Dana masuk berhasil dicatat.', 'income' => $income], 201);
+        return response()->json(['message' => 'Dana masuk dicatat.', 'income' => $income], 201);
     }
 
     // PATCH /api/carbon-fund/income/{id}
@@ -82,7 +82,7 @@ class CarbonFundController extends Controller
 
         if ($income->tree_adoption_id !== null) {
             return response()->json([
-                'message' => 'Data ini dibuat otomatis dari sebuah sertifikat, tidak bisa diubah di sini — batalkan/perbarui lewat menu Kelola Sertifikat.',
+                'message' => 'Dana ini berasal dari sertifikat, jadi tidak bisa diubah di sini. Ubah lewat menu Sertifikat.',
             ], 422);
         }
 
@@ -95,8 +95,8 @@ class CarbonFundController extends Controller
             'qty'        => 'required|integer|min:1',
             'unit_price' => 'required|numeric|min:0',
         ], [
-            'date.required'        => 'Tanggal wajib diisi.',
-            'date.before_or_equal' => 'Tanggal dana masuk tidak boleh di masa depan.',
+            'date.required'        => 'Isi tanggal.',
+            'date.before_or_equal' => 'Tanggal dana masuk tidak boleh setelah hari ini.',
         ]);
 
         $income->update([
@@ -108,7 +108,7 @@ class CarbonFundController extends Controller
             'total_baru' => (float) $income->total_amount,
         ]);
 
-        return response()->json(['message' => 'Dana masuk berhasil diperbarui.', 'income' => $income]);
+        return response()->json(['message' => 'Dana masuk diperbarui.', 'income' => $income]);
     }
 
     // DELETE /api/carbon-fund/income/{id} — aturan sama seperti updateIncome().
@@ -118,7 +118,7 @@ class CarbonFundController extends Controller
 
         if ($income->tree_adoption_id !== null) {
             return response()->json([
-                'message' => 'Data ini dibuat otomatis dari sebuah sertifikat, tidak bisa dihapus di sini — batalkan/perbarui lewat menu Kelola Sertifikat.',
+                'message' => 'Dana ini berasal dari sertifikat, jadi tidak bisa dihapus di sini. Hapus lewat menu Sertifikat.',
             ], 422);
         }
 
@@ -126,53 +126,30 @@ class CarbonFundController extends Controller
 
         Audit::catat('income.delete', "Menghapus dana masuk #{$id}", 'income', (string) $id);
 
-        return response()->json(['message' => 'Dana masuk berhasil dihapus.']);
-    }
-
-    // GET /api/carbon-fund/distribution?month=8&year=2026
-    /**
-     * Pembagian dana menurut paket.
-     *
-     * PDF "Penguatan Manajemen Bisnis Karbon" menyebut dua pembagian berbeda:
-     * paket wisata karbon dibagi 70/15/15, kemitraan ESG/CSR 80/10/10.
-     * Sebelum ini sistem memakai satu pembagian untuk semua paket.
-     *
-     * ANGKA INI PERLU DIKONFIRMASI ULANG KE PDF SEBELUM DIPAKAI MEMBAYAR.
-     * Ia diambil dari pembacaan halaman PDF yang berupa pindaian (tanpa lapisan
-     * teks), jadi tidak bisa diverifikasi ulang secara otomatis seperti angka
-     * lain di sistem ini. Kalau koperasi memutuskan pembagian lain, ubah di
-     * sini — satu tempat, bukan tersebar.
-     */
-    private const PEMBAGIAN_PAKET = [
-        'Carbon Tourism'  => ['petani' => 70, 'koperasi' => 15, 'operasional' => 15],
-        'ESG'             => ['petani' => 80, 'koperasi' => 10, 'operasional' => 10],
-        'CSR'             => ['petani' => 80, 'koperasi' => 10, 'operasional' => 10],
-    ];
-
-    /** Dipakai untuk paket yang tidak cocok dengan satu pun kunci di atas. */
-    private const PEMBAGIAN_BAWAAN = ['petani' => 80, 'koperasi' => 10, 'operasional' => 10];
-
-    private static function pembagianUntuk(?string $namaPaket): array
-    {
-        foreach (self::PEMBAGIAN_PAKET as $kunci => $bagian) {
-            if ($namaPaket && str_contains($namaPaket, $kunci)) {
-                return $bagian;
-            }
-        }
-        return self::PEMBAGIAN_BAWAAN;
+        return response()->json(['message' => 'Dana masuk dihapus.']);
     }
 
     /**
-     * GET /api/carbon-fund/distribution
+     * Pembagian dana: NOMINALNYA DIHITUNG, BUKAN DIBACA DARI TABEL.
      *
-     * NOMINALNYA DIHITUNG, BUKAN DIBACA DARI TABEL. Tabel `fund_distribution`
-     * menyimpan pembagian atas Rp 15.000.000 dari seeder; selama pemasukan
-     * sungguhan berbeda dari angka itu — dan ia selalu berbeda — mengirim isi
-     * tabel apa adanya berarti menjanjikan uang yang tidak ada.
+     * Tabel `fund_distribution` menyimpan pembagian atas Rp 15.000.000 dari
+     * seeder; selama pemasukan sungguhan berbeda dari angka itu — dan ia selalu
+     * berbeda — mengirim isi tabel apa adanya berarti menjanjikan uang yang
+     * tidak ada.
      *
      * Persentasenya TETAP dibaca dari tabel: itu kebijakan koperasi dan memang
-     * sah disimpan. Yang tidak boleh disimpan adalah rupiahnya.
+     * sah disimpan. Yang tidak boleh disimpan adalah rupiahnya. Satu fungsi ini
+     * dipakai distribution(), summary(), dan transparansi(), jadi petani dan
+     * pengurus tidak pernah melihat dua angka berbeda.
      */
+    private static function bagiDana(float $total)
+    {
+        return FundDistribution::orderBy('id')->get()->map(function ($d) use ($total) {
+            $d->amount = round($total * ((float) $d->percentage / 100), 2);
+            return $d;
+        });
+    }
+
     /**
      * GET /api/carbon-fund/transparansi — ringkasan dana untuk PETANI.
      *
@@ -192,7 +169,7 @@ class CarbonFundController extends Controller
 
         // Kopdes tidak termasuk: dana dipegang Koperasi GJR (admin).
         if (! in_array($account->role, ['admin', 'farmer'], true)) {
-            return response()->json(['message' => 'Halaman ini untuk petani dan Koperasi GJR.'], 403);
+            return response()->json(['message' => 'Halaman ini hanya untuk petani dan Koperasi GJR.'], 403);
         }
 
         $tahun = (int) ($request->input('year') ?: now()->year);
@@ -207,7 +184,9 @@ class CarbonFundController extends Controller
         // itu sendiri terdiri dari beberapa pos (petani, kas koperasi, MRV),
         // dan mengirim satu di antaranya bukan "pembagian" melainkan potongan
         // yang menyesatkan.
-        $bagian = FundDistribution::orderBy('id')->get();
+        // Nominal = total dana masuk tahun ini x persentase; angka seeder
+        // di kolom amount tidak pernah dikirim.
+        $bagian = self::bagiDana($total);
 
         // Kontribusi kelompok petani ini terhadap total CO2 desa. Bukan janji
         // pembayaran — pembagian dananya diputuskan koperasi — tapi inilah
@@ -228,7 +207,7 @@ class CarbonFundController extends Controller
             // Dieja supaya tidak ada yang mengira angka di atas adalah nominal
             // yang akan diterima. Pembagian ke petani dihitung lewat gaji
             // karbon, yang punya rumusnya sendiri.
-            'catatan' => 'Angka di atas adalah dana masuk koperasi dan pembagiannya secara keseluruhan, bukan nominal yang akan Anda terima. Pembayaran ke petani dihitung terpisah lewat Gaji Karbon.',
+            'catatan' => 'Angka ini adalah total Dana Karbon koperasi, bukan uang yang Anda terima. Gaji petani dihitung terpisah lewat Gaji Karbon.',
         ]);
     }
 
@@ -242,47 +221,7 @@ class CarbonFundController extends Controller
             $incomeQuery->whereYear('date', $request->year);
         }
 
-        // Pemasukan dikelompokkan per paket lewat RELASI (tree_adoption_id),
-        // bukan dengan mencocokkan isi kolom `source` — string itu bentuknya
-        // berbeda-beda antar paket dan pecah begitu nama paketnya diubah
-        // sedikit. Pola yang sama dipakai kartu dana masuk.
-        $baris = $incomeQuery->with('adoption:id,package_name')->get();
-
-        $total = 0.0;
-        $akumulasi = ['petani' => 0.0, 'koperasi' => 0.0, 'operasional' => 0.0];
-
-        foreach ($baris as $row) {
-            $jumlah = (float) $row->total_amount;
-            $total += $jumlah;
-
-            $bagian = self::pembagianUntuk($row->adoption?->package_name);
-            foreach ($bagian as $komponen => $persen) {
-                $akumulasi[$komponen] += $jumlah * $persen / 100;
-            }
-        }
-
-        // Bentuk balasannya dijaga sama seperti sebelumnya (component /
-        // percentage / amount) supaya kartu Distribusi Dana di frontend tidak
-        // perlu diubah.
-        $label = [
-            'petani'      => 'Gaji Karbon Petani',
-            'koperasi'    => 'Tata Kelola Koperasi',
-            'operasional' => 'MRV & Operasional',
-        ];
-
-        $hasil = [];
-        foreach ($akumulasi as $komponen => $nominal) {
-            $hasil[] = [
-                'id'         => $komponen,
-                'component'  => $label[$komponen],
-                // Persentase efektif: hasil campuran beberapa paket yang
-                // pembagiannya berbeda, jadi tidak selalu bulat 80/10/10.
-                'percentage' => $total > 0 ? round($nominal / $total * 100, 2) : 0,
-                'amount'     => round($nominal, 2),
-            ];
-        }
-
-        return response()->json($hasil);
+        return response()->json(self::bagiDana((float) $incomeQuery->sum('total_amount')));
     }
 
     // GET /api/carbon-fund/summary?month=8&year=2026
@@ -311,11 +250,7 @@ class CarbonFundController extends Controller
             // diperbarui. Akibatnya kartu Distribusi Dana menampilkan pembagian
             // atas Rp 15 juta sementara dana masuk sungguhan Rp 210.000, dan
             // angkanya juga tidak ikut berubah saat filter bulan/tahun diganti.
-            'distribution' => FundDistribution::orderByDesc('id')->get()
-                ->map(function ($d) use ($total) {
-                    $d->amount = round($total * ((float) $d->percentage / 100), 2);
-                    return $d;
-                }),
+            'distribution' => self::bagiDana($total)->sortByDesc('id')->values(),
         ]);
     }
 

@@ -37,13 +37,13 @@ class SpeciesController extends Controller
             'density_source'    => 'nullable|string|max:200',
             'density_reference' => 'nullable|string|max:300',
         ], [
-            'name.required'        => 'Nama jenis pohon wajib diisi.',
-            'scientific_name.required' => 'Nama latin wajib diisi.',
-            'name.max'             => 'Nama jenis pohon maksimal 100 karakter.',
-            'name.unique'          => 'Jenis pohon dengan nama itu sudah ada.',
-            'density_rho.required' => 'Densitas kayu wajib diisi.',
-            'density_rho.min'      => 'Densitas kayu di luar jangkauan wajar (0,1 - 1,5).',
-            'density_rho.max'      => 'Densitas kayu di luar jangkauan wajar (0,1 - 1,5).',
+            'name.required'        => 'Isi nama jenis pohon.',
+            'scientific_name.required' => 'Isi nama ilmiah.',
+            'name.max'             => 'Nama jenis pohon maksimal 100 huruf.',
+            'name.unique'          => 'Nama jenis pohon ini sudah ada.',
+            'density_rho.required' => 'Isi kepadatan kayu.',
+            'density_rho.min'      => 'Kepadatan kayu harus antara 0,1 dan 1,5.',
+            'density_rho.max'      => 'Kepadatan kayu harus antara 0,1 dan 1,5.',
         ]);
         $species = Species::create($validated);
 
@@ -51,7 +51,7 @@ class SpeciesController extends Controller
             'density_rho' => $species->density_rho,
         ]);
 
-        return response()->json(['message' => 'Jenis pohon berhasil ditambahkan.', 'species' => $species], 201);
+        return response()->json(['message' => 'Jenis pohon ditambahkan.', 'species' => $species], 201);
     }
 
     // DELETE /api/species/{id} — admin saja.
@@ -99,12 +99,12 @@ class SpeciesController extends Controller
             'density_source'    => 'nullable|string|max:200',
             'density_reference' => 'nullable|string|max:300',
         ], [
-            'name.required'        => 'Nama jenis pohon wajib diisi.',
-            'scientific_name.required' => 'Nama latin wajib diisi.',
-            'name.unique'          => 'Jenis pohon dengan nama itu sudah ada.',
-            'density_rho.required' => 'Densitas kayu wajib diisi.',
-            'density_rho.min'      => 'Densitas kayu di luar jangkauan wajar (0,1 - 1,5).',
-            'density_rho.max'      => 'Densitas kayu di luar jangkauan wajar (0,1 - 1,5).',
+            'name.required'        => 'Isi nama jenis pohon.',
+            'scientific_name.required' => 'Isi nama ilmiah.',
+            'name.unique'          => 'Nama jenis pohon ini sudah ada.',
+            'density_rho.required' => 'Isi kepadatan kayu.',
+            'density_rho.min'      => 'Kepadatan kayu harus antara 0,1 dan 1,5.',
+            'density_rho.max'      => 'Kepadatan kayu harus antara 0,1 dan 1,5.',
         ]);
 
         $namaLama = $species->name;
@@ -139,7 +139,7 @@ class SpeciesController extends Controller
         $terpakai = \App\Models\Tree::where('species', $species->name)->count();
         if ($terpakai > 0) {
             return response()->json([
-                'message' => "Jenis \"{$species->name}\" masih dipakai oleh {$terpakai} pohon, jadi tidak bisa dihapus. Ubah dulu jenis pohon-pohon itu, atau biarkan tetap di katalog.",
+                'message' => "Jenis \"{$species->name}\" masih dipakai {$terpakai} pohon, jadi tidak bisa dihapus. Ubah dulu jenis pohon itu.",
                 'trees_using' => $terpakai,
             ], 409);
         }

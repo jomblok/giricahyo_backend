@@ -57,6 +57,12 @@ class TreeReport extends Model
         return $this->belongsTo(Farmer::class, 'farmer_id');
     }
 
+    // Peninjau (kopdes) — ditampilkan di tab Disetujui/Ditolak dan Laporan Saya.
+    public function reviewer()
+    {
+        return $this->belongsTo(Account::class, 'reviewed_by');
+    }
+
     /**
      * Laporan yang masih menunggu, terlama dulu.
      *

@@ -28,10 +28,11 @@ class BuyerController extends Controller
         $account = $request->attributes->get('account');
 
         if ($account->role !== 'admin' && !($account->role === 'buyer' && $account->linked_id === $id)) {
-            return response()->json(['message' => 'Anda tidak boleh mengubah tautan berbagi ini.'], 403);
+            return response()->json(['message' => 'Anda tidak punya akses untuk mengubah tautan ini.'], 403);
         }
 
         $buyer = Buyer::findOrFail($id);
+        $adaTautanLama = $buyer->share_token !== null;
         // 48 karakter hex: cukup panjang untuk tidak bisa ditebak, dan tetap
         // muat di satu baris saat tautannya disalin lewat pesan.
         $buyer->update(['share_token' => bin2hex(random_bytes(24))]);
@@ -39,8 +40,12 @@ class BuyerController extends Controller
         Audit::catat('buyer.share_token', "Menerbitkan tautan dampak publik untuk {$buyer->name}", 'buyer', $buyer->id);
 
         return response()->json([
-            'message' => 'Tautan berbagi diterbitkan. Tautan lama tidak berlaku lagi.',
+            // "Tautan lama tidak berlaku" hanya benar kalau memang ada tautan lama.
+            'message' => $adaTautanLama
+                ? 'Tautan baru dibuat. Tautan lama tidak berlaku lagi.'
+                : 'Tautan dibuat. Anda bisa membagikannya.',
             'token'   => $buyer->share_token,
+            'replaced' => $adaTautanLama,
         ]);
     }
 
@@ -52,7 +57,7 @@ class BuyerController extends Controller
         $account = $request->attributes->get('account');
 
         if ($account->role !== 'admin' && !($account->role === 'buyer' && $account->linked_id === $id)) {
-            return response()->json(['message' => 'Anda tidak boleh mengubah tautan berbagi ini.'], 403);
+            return response()->json(['message' => 'Anda tidak punya akses untuk mengubah tautan ini.'], 403);
         }
 
         $buyer = Buyer::findOrFail($id);
@@ -60,7 +65,7 @@ class BuyerController extends Controller
 
         Audit::catat('buyer.share_revoke', "Mencabut tautan dampak publik {$buyer->name}", 'buyer', $buyer->id);
 
-        return response()->json(['message' => 'Tautan berbagi dicabut.']);
+        return response()->json(['message' => 'Tautan dicabut. Tidak ada lagi yang bisa membukanya.']);
     }
 
     /**
@@ -82,15 +87,22 @@ class BuyerController extends Controller
             return response()->json(['message' => 'Tautan tidak ditemukan atau sudah dicabut.'], 404);
         }
 
+        // Hanya sertifikat yang sudah diverifikasi yang dihitung sebagai
+        // dampak. Pohon dan CO₂ hanya datang dari paket Tree Adoption (yang
+        // punya pohon); Basic Carbon adalah dukungan kolektif tanpa pohon,
+        // jadi hanya dihitung sebagai jumlah kontribusi.
         $adopsi = \App\Models\TreeAdoption::where('buyer_id', $buyer->id)
+            ->whereNotNull('verified_at')
             ->with('tree:id,species,co2_eq_kg')
             ->get();
+        $berpohon = $adopsi->filter(fn ($a) => $a->tree !== null);
 
         return response()->json([
             'buyer_name'   => $buyer->name,
-            'tree_count'   => $adopsi->count(),
-            'total_co2_kg' => round($adopsi->sum(fn ($a) => (float) ($a->tree->co2_eq_kg ?? 0)), 2),
-            'species'      => $adopsi->pluck('tree.species')->filter()->unique()->values(),
+            'tree_count'   => $berpohon->count(),
+            'total_co2_kg' => round($berpohon->sum(fn ($a) => (float) ($a->tree->co2_eq_kg ?? 0)), 2),
+            'collective_count' => $adopsi->count() - $berpohon->count(),
+            'species'      => $berpohon->pluck('tree.species')->filter()->unique()->values(),
             'since'        => $adopsi->min('adopted_date'),
             'village'      => 'Desa Giricahyo, Purwosari, Gunungkidul',
             'cooperative'  => 'Koperasi Griya Jati Rasa',
@@ -111,7 +123,7 @@ class BuyerController extends Controller
               || ($account->role === 'buyer' && $account->linked_id === $id);
 
         if (! $boleh) {
-            return response()->json(['message' => 'Anda tidak boleh mengakses data buyer ini.'], 403);
+            return response()->json(['message' => 'Anda tidak punya akses ke data pendukung ini.'], 403);
         }
 
         // Foto dibatasi 4 terbaru PER POHON, dan ini yang paling kritis di
@@ -136,6 +148,11 @@ class BuyerController extends Controller
             'id'             => $a->id,
             'tree_id'        => $a->tree_id,
             'adopted_date'   => $a->adopted_date,
+            // Masa berlaku dari server (diperbarui saat perpanjang) dan status
+            // verifikasi: tanpa keduanya kartu di layar menebak dari durasi
+            // paket dan menganggap sertifikat yang belum diverifikasi aktif.
+            'expires_at'     => $a->expires_at?->toDateString(),
+            'verified_at'    => $a->verified_at?->toIso8601String(),
             'package_name'   => $a->package_name,
             // Tingkat dan harga ikut dikirim supaya kartu adopsi bisa
             // menuliskan "5 Pohon" alih-alih nama paket mentah. Nama paket
@@ -150,10 +167,24 @@ class BuyerController extends Controller
             'photos'         => $a->tree?->photos ?? [],
         ]);
 
+        $buyer->unsetRelation('adoptions');   // sudah ada di 'adoptions' di bawah; jangan kirim dua kali
+
+        // Dampak hanya dari sertifikat yang SUDAH diverifikasi dan berpohon
+        // (Tree Adoption). Basic Carbon tidak punya pohon, dan sertifikat
+        // yang menunggu verifikasi belum menambah apa pun.
+        $hariIni      = now()->toDateString();
+        $terverifikasi = $adoptions->filter(fn ($a) => $a['verified_at'] !== null);
+        $berpohon     = $terverifikasi->filter(fn ($a) => $a['tree'] !== null);
+
         return response()->json([
             'buyer'       => $buyer,
-            'adoptions'   => $adoptions,
-            'total_co2_kg'=> round($adoptions->sum(fn($a) => $a['tree']?->co2_eq_kg ?? 0), 2),
+            'adoptions'   => $adoptions->values(),
+            'total_co2_kg'=> round($berpohon->sum(fn($a) => $a['tree']->co2_eq_kg ?? 0), 2),
+            'trees_supported'      => $berpohon->count(),
+            'active_certificates'  => $terverifikasi
+                ->filter(fn ($a) => $a['expires_at'] === null || $a['expires_at'] >= $hariIni)
+                ->count(),
+            'pending_certificates' => $adoptions->count() - $terverifikasi->count(),
         ]);
     }
 }

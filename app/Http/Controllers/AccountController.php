@@ -103,13 +103,13 @@ class AccountController extends Controller
                 'linked_id' => $linkedId,
             ]);
 
-            Audit::catat('account.create', "Membuat akun {$account->role} untuk {$account->name}", 'account', $accId, [
+            Audit::catat('account.create', "Membuat akun " . match ($account->role) { 'buyer' => 'Pendukung', 'farmer' => 'Petani', 'kopdes' => 'Kopdes', default => 'Admin' } . " untuk {$account->name}", 'account', $accId, [
                 'email'     => $account->email,
                 'linked_id' => $linkedId,
             ]);
 
             return response()->json([
-                'message' => 'Akun berhasil dibuat.',
+                'message' => 'Akun dibuat.',
                 'account' => $account->only(['id','email','role','name','linked_id']),
             ], 201);
         });
@@ -127,13 +127,13 @@ class AccountController extends Controller
             // $id mentah bisa dilewati.
             if ($account->id === $actor->id) {
                 return response()->json([
-                    'message' => 'Anda tidak bisa menonaktifkan akun Anda sendiri. Minta admin lain melakukannya bila memang perlu.',
+                    'message' => 'Anda tidak bisa menonaktifkan akun Anda sendiri. Minta admin lain.',
                 ], 422);
             }
             if ($account->role === 'admin') {
                 $adminCount = Account::where('role', 'admin')->where('deactivated', false)->count();
                 if ($adminCount <= 1) {
-                    return response()->json(['message' => 'Minimal satu akun admin harus aktif.'], 422);
+                    return response()->json(['message' => 'Harus ada minimal satu akun admin yang aktif.'], 422);
                 }
             }
             $account->update(['deactivated' => true]);
@@ -147,7 +147,7 @@ class AccountController extends Controller
 
             Audit::catat('account.deactivate', "Menonaktifkan akun {$account->name}", 'account', $account->id);
 
-            return response()->json(['message' => 'Akun berhasil dinonaktifkan.']);
+            return response()->json(['message' => 'Akun dinonaktifkan.']);
         });
     }
 
@@ -171,7 +171,7 @@ class AccountController extends Controller
             Audit::catat('account.activate', "Mengaktifkan kembali akun {$account->name}", 'account', $account->id);
 
             return response()->json([
-                'message' => 'Akun berhasil diaktifkan kembali.',
+                'message' => 'Akun diaktifkan kembali.',
                 'account' => $account->only(['id','email','role','name','linked_id','deactivated']),
             ]);
         });
@@ -197,12 +197,12 @@ class AccountController extends Controller
             $rules['current_password'] = 'required|string';
         }
         $request->validate($rules, [
-            'current_password.required' => 'Password lama wajib diisi saat mengubah password sendiri.',
+            'current_password.required' => 'Isi kata sandi lama untuk mengubah kata sandi Anda sendiri.',
         ]);
 
         if ($isSelf && ! Hash::check($request->current_password, $account->password)) {
             throw ValidationException::withMessages([
-                'current_password' => ['Password lama tidak cocok.'],
+                'current_password' => ['Kata sandi lama tidak cocok.'],
             ]);
         }
 
@@ -213,6 +213,6 @@ class AccountController extends Controller
             'akun_sendiri' => $isSelf,
         ]);
 
-        return response()->json(['message' => 'Password berhasil diubah.']);
+        return response()->json(['message' => 'Kata sandi diubah.']);
     }
 }

@@ -74,7 +74,7 @@ class CarbonSalaryController extends Controller
             'incentives.*.ecological'    => 'nullable|numeric|min:0|max:100',
             'incentives.*.participation' => 'nullable|numeric|min:0|max:100',
         ], [
-            'period.required' => 'Periode wajib diisi.',
+            'period.required' => 'Isi periode.',
             'period.regex'    => 'Format periode harus seperti 2026-Q4.',
         ]);
 
@@ -105,7 +105,7 @@ class CarbonSalaryController extends Controller
 
         if ($perPetani->isEmpty()) {
             return response()->json([
-                'message' => 'Belum ada pohon dengan serapan CO₂ tercatat, jadi gaji belum bisa dihitung.',
+                'message' => 'Belum ada pohon dengan serapan kg CO₂. Gaji belum bisa dihitung.',
             ], 422);
         }
 

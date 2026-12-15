@@ -48,7 +48,7 @@ class TreeReportController extends Controller
                       'review_note', 'reviewed_by', 'reviewed_at', 'created_at', 'updated_at'])
             ->selectRaw("CASE WHEN photo_url LIKE 'data:%' THEN NULL ELSE photo_url END AS photo_url")
             ->selectRaw("COALESCE(photo_url LIKE 'data:%', 0) AS foto_lama")
-            ->with(['farmer:id,name', 'tree:id,species,farmer_id']);
+            ->with(['farmer:id,name', 'tree:id,species,farmer_id', 'reviewer:id,name']);
 
         if ($account->isPengelola()) {
             // Antrean pengelola: yang menunggu selalu di atas, terlama dulu —
@@ -59,7 +59,7 @@ class TreeReportController extends Controller
             $query->where('farmer_id', $account->linked_id)
                   ->orderByDesc('created_at');
         } else {
-            return response()->json(['message' => 'Anda tidak boleh mengakses laporan lapangan.'], 403);
+            return response()->json(['message' => 'Anda tidak punya akses ke laporan lapangan.'], 403);
         }
 
         if (in_array($request->status, ['menunggu', 'disetujui', 'ditolak'], true)) {
@@ -79,13 +79,13 @@ class TreeReportController extends Controller
     public function show(Request $request, int $id): JsonResponse
     {
         $account = $request->attributes->get('account');
-        $report  = TreeReport::with(['farmer:id,name', 'tree:id,species,farmer_id'])->findOrFail($id);
+        $report  = TreeReport::with(['farmer:id,name', 'tree:id,species,farmer_id', 'reviewer:id,name'])->findOrFail($id);
 
         $boleh = $account->isPengelola()
               || ($account->role === 'farmer' && $report->farmer_id === $account->linked_id);
 
         if (! $boleh) {
-            return response()->json(['message' => 'Anda tidak boleh melihat laporan ini.'], 403);
+            return response()->json(['message' => 'Anda tidak punya akses ke laporan ini.'], 403);
         }
 
         return response()->json(['report' => $report]);
@@ -104,7 +104,7 @@ class TreeReportController extends Controller
 
         if ($account->role !== 'farmer') {
             return response()->json([
-                'message' => 'Hanya petani yang bisa mengirim laporan lapangan.',
+                'message' => 'Hanya petani yang bisa mengirim laporan.',
             ], 403);
         }
 
@@ -116,10 +116,10 @@ class TreeReportController extends Controller
                 'regex:/^(https?:\/\/|data:image\/(png|jpe?g|webp|gif);base64,)/i',
             ],
         ], [
-            'type.required'   => 'Jenis laporan wajib dipilih.',
-            'note.max'        => 'Catatan terlalu panjang. Maksimal 500 karakter.',
-            'photo_url.max'   => 'Ukuran foto terlalu besar. Perkecil gambar lalu coba lagi.',
-            'photo_url.regex' => 'Foto harus berupa tautan http/https atau gambar yang diunggah langsung.',
+            'type.required'   => 'Pilih jenis laporan.',
+            'note.max'        => 'Catatan terlalu panjang. Maksimal 500 huruf.',
+            'photo_url.max'   => 'Foto terlalu besar. Perkecil fotonya lalu coba lagi.',
+            'photo_url.regex' => 'Foto harus berupa tautan atau gambar yang diunggah.',
         ]);
 
         // BATAS LAPORAN MENGGANTUNG PER PETANI.
@@ -150,8 +150,8 @@ class TreeReportController extends Controller
 
         if ($menggantung >= 20) {
             return response()->json([
-                'message' => "Anda punya {$menggantung} laporan yang masih menunggu diverifikasi. "
-                    . 'Tunggu kopdes meninjau sebagian dulu sebelum mengirim laporan baru.',
+                'message' => "Anda punya {$menggantung} laporan yang menunggu Kopdes. "
+                    . 'Tunggu sebagian ditinjau dulu, lalu kirim laporan baru.',
             ], 429);
         }
 
@@ -166,8 +166,8 @@ class TreeReportController extends Controller
             'tree_id'       => 'required|string|exists:trees,id',
             'health_status' => 'required|in:baik,sedang,buruk',
         ], [
-            'tree_id.exists'         => 'Pohon yang dilaporkan tidak ditemukan.',
-            'health_status.required' => 'Kondisi pohon wajib dipilih.',
+            'tree_id.exists'         => 'Pohon tidak ditemukan.',
+            'health_status.required' => 'Pilih kondisi pohon.',
         ]);
 
         $tree = Tree::findOrFail($request->tree_id);
@@ -178,13 +178,13 @@ class TreeReportController extends Controller
         // jalur merugikan orang lain secara langsung.
         if ($tree->farmer_id !== $account->linked_id) {
             return response()->json([
-                'message' => 'Anda hanya bisa melaporkan pohon milik Anda sendiri.',
+                'message' => 'Anda hanya bisa melaporkan pohon milik Anda.',
             ], 403);
         }
 
         if ($tree->health_status === $request->health_status) {
             return response()->json([
-                'message' => "Pohon {$tree->id} sudah tercatat berkondisi {$request->health_status}. Tidak ada yang perlu dilaporkan.",
+                'message' => "Pohon {$tree->id} sudah tercatat berkondisi " . ucfirst($request->health_status) . ". Tidak perlu dilaporkan.",
             ], 422);
         }
 
@@ -197,7 +197,7 @@ class TreeReportController extends Controller
 
         if ($sudahAda) {
             return response()->json([
-                'message' => "Laporan untuk pohon {$tree->id} masih menunggu verifikasi kopdes. Tunggu hasilnya dulu sebelum mengirim laporan baru.",
+                'message' => "Laporan pohon {$tree->id} masih menunggu Kopdes. Tunggu hasilnya dulu.",
             ], 422);
         }
 
@@ -225,12 +225,12 @@ class TreeReportController extends Controller
             'kopdes',
             'laporan_masuk',
             'Laporan kondisi pohon',
-            "{$account->name} melaporkan pohon {$tree->id} berkondisi {$request->health_status}.",
+            "{$account->name} melaporkan pohon {$tree->id} berkondisi " . ucfirst($request->health_status) . ".",
             '/laporan'
         );
 
         return response()->json([
-            'message' => 'Laporan terkirim. Kopdes akan memverifikasinya.',
+            'message' => 'Laporan terkirim. Kopdes akan memeriksanya.',
             'report'  => $report,
         ], 201);
     }
@@ -245,12 +245,12 @@ class TreeReportController extends Controller
             'longitude'    => 'required|numeric|between:-180,180',
             'planted_date' => 'required|date|before_or_equal:today',
         ], [
-            'species.required'      => 'Jenis pohon wajib diisi.',
-            'dbh_cm.required'       => 'Diameter batang (DBH) wajib diisi.',
-            'dbh_cm.max'            => 'DBH di atas 999 cm hampir pasti salah ukur. Periksa lagi.',
-            'height_m.required'     => 'Tinggi pohon wajib diisi.',
-            'latitude.required'     => 'Koordinat belum terambil. Izinkan akses lokasi lalu coba lagi.',
-            'planted_date.before_or_equal' => 'Tanggal tanam tidak boleh di masa depan.',
+            'species.required'      => 'Isi jenis pohon.',
+            'dbh_cm.required'       => 'Isi diameter batang.',
+            'dbh_cm.max'            => 'Diameter di atas 999 cm hampir pasti salah ukur. Periksa lagi.',
+            'height_m.required'     => 'Isi tinggi pohon.',
+            'latitude.required'     => 'Lokasi belum terambil. Izinkan akses lokasi, atau isi koordinat sendiri.',
+            'planted_date.before_or_equal' => 'Tanggal tanam tidak boleh setelah hari ini.',
         ]);
 
         // Kerapatan kayu diambil dari katalog, bukan diminta ke petani.
@@ -297,7 +297,7 @@ class TreeReportController extends Controller
         );
 
         return response()->json([
-            'message' => 'Pohon baru diajukan. Kopdes akan memverifikasi sebelum masuk ke sistem.',
+            'message' => 'Pohon baru diajukan. Kopdes akan memeriksanya dulu.',
             'report'  => $report,
         ], 201);
     }
@@ -321,8 +321,8 @@ class TreeReportController extends Controller
             'review_note' => 'required_if:keputusan,tolak|nullable|string|max:500',
             'density_rho' => 'nullable|numeric|min:0.1|max:1.5',
         ], [
-            'keputusan.required'   => 'Keputusan wajib dipilih.',
-            'review_note.required_if' => 'Alasan penolakan wajib diisi supaya petani tahu apa yang harus diperbaiki.',
+            'keputusan.required'   => 'Pilih setuju atau tolak.',
+            'review_note.required_if' => 'Isi alasan penolakan agar petani tahu apa yang perlu diperbaiki.',
         ]);
 
         $account = $request->attributes->get('account');
@@ -330,7 +330,7 @@ class TreeReportController extends Controller
 
         if ($report->status !== 'menunggu') {
             return response()->json([
-                'message' => 'Laporan ini sudah ditinjau sebelumnya.',
+                'message' => 'Laporan ini sudah ditinjau.',
             ], 422);
         }
 
@@ -371,8 +371,8 @@ class TreeReportController extends Controller
                 $url = PhotoStorage::simpan($report->photo_url, $report->tree_id ?: 'baru-' . $report->farmer_id);
             } catch (ValidationException $e) {
                 return response()->json([
-                    'message' => 'Foto pada laporan ini rusak atau bukan gambar, jadi laporan tidak bisa disetujui. '
-                        . 'Tolak laporan ini dan minta petani mengirim ulang dengan foto yang benar.',
+                    'message' => 'Foto laporan ini rusak, jadi tidak bisa disetujui. '
+                        . 'Tolak laporan ini dan minta petani mengirim foto yang benar.',
                 ], 422);
             }
             $report->update(['photo_url' => $url]);
@@ -412,7 +412,7 @@ class TreeReportController extends Controller
         $tree = Tree::find($report->tree_id);
 
         if (! $tree) {
-            return ['error' => 'Pohon yang dilaporkan sudah tidak ada di sistem.'];
+            return ['error' => 'Pohon ini sudah tidak ada di sistem.'];
         }
 
         $baru = $report->payload['health_status'];
@@ -433,7 +433,7 @@ class TreeReportController extends Controller
             TreePhoto::create([
                 'tree_id'          => $tree->id,
                 'photo_url'        => $report->photo_url,
-                'caption'          => $report->note ?: "Laporan kondisi: {$report->payload['health_status']}",
+                'caption'          => $report->note ?: "Laporan kondisi: " . ucfirst($report->payload['health_status']),
                 'measurement_date' => $report->created_at->toDateString(),
             ]);
         }
@@ -445,8 +445,8 @@ class TreeReportController extends Controller
         ]);
 
         return ['pesan' => $sudahSama
-            ? "Kondisi pohon {$tree->id} sudah tercatat {$baru}; laporan disetujui tanpa mengubah data pohon."
-            : "Kondisi pohon {$tree->id} diperbarui menjadi {$baru}."];
+            ? "Kondisi pohon {$tree->id} sudah tercatat " . ucfirst($baru) . ". Laporan disetujui, data pohon tidak berubah."
+            : "Kondisi pohon {$tree->id} diperbarui menjadi " . ucfirst($baru) . "."];
     }
 
     private function terapkanPohonBaru(TreeReport $report, Request $request, $account): array
@@ -455,7 +455,7 @@ class TreeReportController extends Controller
         $rho = $request->density_rho ?? $p['density_rho'] ?? null;
 
         if (! $rho) {
-            return ['error' => "Jenis \"{$p['species']}\" belum ada kerapatan kayunya di katalog. Isi nilai rho saat menyetujui, atau tambahkan jenisnya lebih dulu di Katalog Pohon."];
+            return ['error' => "Jenis \"{$p['species']}\" belum punya kepadatan kayu di katalog. Isi kepadatan kayu saat menyetujui, atau tambahkan jenisnya di Jenis Pohon."];
         }
 
         $tree = Tree::create([

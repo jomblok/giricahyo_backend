@@ -7,7 +7,6 @@ use App\Models\Farmer;
 use App\Models\CarbonMeasurement;
 use App\Models\CarbonFundIncome;
 use App\Models\TreeAdoption;
-use App\Models\CarbonSalary;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -24,30 +23,34 @@ class DashboardController extends Controller
         $account = $request->attributes->get('account');
         $lihatPenjualan = $account?->role === 'admin';
 
-        // Top 3 kontributor CO2, dihitung dari data gaji karbon periode
-        // terakhir per petani (bukan dari Tree langsung, supaya konsisten
-        // dengan logika proporsi gaji yang sudah dipakai di tempat lain).
-        $topFarmers = CarbonSalary::with('farmer:id,name,group_coop')
-            ->whereIn('id', function ($q) {
-                // Ambil baris carbon_salaries TERBARU per farmer_id
-                $q->selectRaw('MAX(id)')
-                  ->from('carbon_salaries')
-                  ->groupBy('farmer_id');
-            })
-            ->orderByDesc('total_co2_kg')
+        // Top 3 kontributor CO2, dijumlahkan langsung dari pohon tiap petani
+        // (trees.co2_eq_kg) — bukan dari tabel gaji, yang kosong sebelum gaji
+        // dihitung dan basi sesudah pohon diukur ulang. Konsisten dengan
+        // kolom CO₂ di daftar petani (FarmerController::index).
+        $topFarmers = Farmer::select('farmers.id', 'farmers.name', 'farmers.group_coop')
+            ->selectRaw('COALESCE(SUM(trees.co2_eq_kg), 0) as co2_total')
+            ->join('trees', 'trees.farmer_id', '=', 'farmers.id')
+            ->groupBy('farmers.id', 'farmers.name', 'farmers.group_coop')
+            ->orderByDesc('co2_total')
             ->limit(3)
             ->get()
-            ->map(fn($s) => [
-                'farmer_id'   => $s->farmer_id,
-                'name'        => $s->farmer?->name,
-                'group_coop'  => $s->farmer?->group_coop,
-                'total_co2_kg'=> $s->total_co2_kg,
+            ->map(fn($f) => [
+                'farmer_id'   => $f->id,
+                'name'        => $f->name,
+                'group_coop'  => $f->group_coop,
+                'total_co2_kg'=> round((float) $f->co2_total, 2),
             ]);
+
+        // "Aktif" = sudah diverifikasi dan belum lewat masa berlakunya.
+        // Sertifikat yang masih menunggu verifikasi atau sudah berakhir tidak
+        // dihitung — dulu semuanya masuk angka "Sertifikat Aktif".
+        $aktif = fn () => TreeAdoption::whereNotNull('verified_at')
+            ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>=', now()->toDateString()));
 
         $penjualan = $lihatPenjualan ? [
             'total_income'   => CarbonFundIncome::sum('total_amount'),
-            'total_certs'    => TreeAdoption::count(),
-            'total_buyers'   => TreeAdoption::distinct('buyer_id')->count('buyer_id'),
+            'total_certs'    => $aktif()->count(),
+            'total_buyers'   => $aktif()->distinct('buyer_id')->count('buyer_id'),
         ] : [];
 
         return response()->json($penjualan + [

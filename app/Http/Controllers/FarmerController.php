@@ -15,7 +15,11 @@ class FarmerController extends Controller
     // GET /api/farmers
     public function index(): JsonResponse
     {
+        // CO₂ per petani dijumlahkan dari pohon miliknya (trees.co2_eq_kg),
+        // BUKAN dibaca dari tabel gaji: tabel gaji kosong sebelum gaji dihitung
+        // dan basi sesudah pohon diukur ulang. Gaji tetap dari carbon_salaries.
         $farmers = Farmer::withCount('trees')
+                         ->withSum('trees', 'co2_eq_kg')
                          ->with(['carbonSalaries' => fn($q) => $q->orderByDesc('id')->limit(1)])
                          ->orderBy('name')
                          ->get();
@@ -29,7 +33,7 @@ class FarmerController extends Controller
                 'address'       => $f->address,
                 'status'        => $f->status,
                 'tree_count'    => $f->trees_count,
-                'total_co2_kg'  => $salary?->total_co2_kg ?? 0,
+                'total_co2_kg'  => round((float) ($f->trees_sum_co2_eq_kg ?? 0), 2),
                 'final_salary'  => $salary?->final_salary ?? 0,
                 'period'        => $salary?->period,
             ];
@@ -126,11 +130,11 @@ class FarmerController extends Controller
 
             if (! $terkait) {
                 return response()->json([
-                    'message' => 'Anda hanya bisa melihat profil petani yang pohonnya Anda dukung.',
+                    'message' => 'Anda hanya bisa melihat petani yang pohonnya Anda dukung.',
                 ], 403);
             }
         } elseif ($account->role === 'farmer' && $account->linked_id !== $farmer->id) {
-            return response()->json(['message' => 'Anda tidak boleh mengakses data petani ini.'], 403);
+            return response()->json(['message' => 'Anda tidak punya akses ke data petani ini.'], 403);
         }
 
         $pohon = Tree::where('farmer_id', $farmer->id);
@@ -168,7 +172,7 @@ class FarmerController extends Controller
               || ($account->role === 'farmer' && $account->linked_id === $id);
 
         if (! $boleh) {
-            return response()->json(['message' => 'Anda tidak boleh mengakses data petani ini.'], 403);
+            return response()->json(['message' => 'Anda tidak punya akses ke data petani ini.'], 403);
         }
 
         $farmer = Farmer::with(['trees', 'carbonSalaries' => fn($q) => $q->orderByDesc('id')])->findOrFail($id);
@@ -216,7 +220,7 @@ class FarmerController extends Controller
             }
 
             return response()->json([
-                'message' => 'Status petani berhasil diperbarui.',
+                'message' => 'Status petani diperbarui.',
                 'farmer'  => $farmer,
             ]);
         });

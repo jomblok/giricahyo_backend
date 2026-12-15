@@ -65,7 +65,7 @@ class PhotoStorage
             // karena validasi controller hanya memeriksa awalan; kalau
             // dikembalikan apa adanya, base64 rusak ikut masuk ke basis data.
             throw ValidationException::withMessages([
-                'photo_url' => ['Berkas yang dikirim bukan gambar yang bisa dibaca.'],
+                'photo_url' => ['Berkas ini bukan gambar yang bisa dibaca. Pilih foto lain.'],
             ]);
         }
 
@@ -74,7 +74,7 @@ class PhotoStorage
 
         if ($biner === false || $biner === '') {
             throw ValidationException::withMessages([
-                'photo_url' => ['Berkas yang dikirim bukan gambar yang bisa dibaca.'],
+                'photo_url' => ['Berkas ini bukan gambar yang bisa dibaca. Pilih foto lain.'],
             ]);
         }
 
@@ -93,7 +93,7 @@ class PhotoStorage
         $ukuran = @getimagesizefromstring($biner);
         if ($ukuran === false) {
             throw ValidationException::withMessages([
-                'photo_url' => ['Berkas yang dikirim bukan gambar yang bisa dibaca.'],
+                'photo_url' => ['Berkas ini bukan gambar yang bisa dibaca. Pilih foto lain.'],
             ]);
         }
 
@@ -109,7 +109,7 @@ class PhotoStorage
 
         if ($tipeAsli === null || $tipeAsli !== $ekstensi) {
             throw ValidationException::withMessages([
-                'photo_url' => ['Jenis gambar tidak cocok dengan isinya.'],
+                'photo_url' => ['Berkas ini bukan foto yang benar. Pilih foto lain.'],
             ]);
         }
 

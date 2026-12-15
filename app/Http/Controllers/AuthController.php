@@ -28,9 +28,9 @@ class AuthController extends Controller
             'email'    => 'required|email',
             'password' => 'required|string',
         ], [
-            'email.required'    => 'Email wajib diisi.',
-            'email.email'       => 'Format email tidak valid. Contoh: nama@giricahyo.id',
-            'password.required' => 'Password wajib diisi.',
+            'email.required'    => 'Isi email.',
+            'email.email'       => 'Isi email yang benar. Contoh: nama@giricahyo.id',
+            'password.required' => 'Isi kata sandi.',
         ]);
 
         $account = Account::where('email', $request->email)
@@ -44,11 +44,11 @@ class AuthController extends Controller
         // waktu yang sama, jadi lamanya balasan tidak lagi membocorkan apa pun.
         if (! $account) {
             Hash::check($request->password, self::DUMMY_HASH);
-            return response()->json(['message' => 'Email atau password salah.'], 401);
+            return response()->json(['message' => 'Email atau kata sandi salah.'], 401);
         }
 
         if (! Hash::check($request->password, $account->password)) {
-            return response()->json(['message' => 'Email atau password salah.'], 401);
+            return response()->json(['message' => 'Email atau kata sandi salah.'], 401);
         }
 
         $token = JWTAuth::fromUser($account);
@@ -71,7 +71,7 @@ class AuthController extends Controller
     public function logout(): JsonResponse
     {
         JWTAuth::invalidate(JWTAuth::getToken());
-        return response()->json(['message' => 'Berhasil logout.']);
+        return response()->json(['message' => 'Anda sudah keluar.']);
     }
 
     // GET /api/auth/me

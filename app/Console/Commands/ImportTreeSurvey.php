@@ -40,7 +40,7 @@ class ImportTreeSurvey extends Command
         'lokasi 2' => ['code' => 'L2', 'farmer_name' => 'Petani Lokasi 2', 'date' => '2026-07-09',
             'col' => ['no' => 1, 'nama' => 2, 'gps' => 3, 'h' => 6, 'dbh' => 7, 'rho' => 9,
                 'wb_agb' => 10, 'wb_bgb' => 11, 'wb_total' => 12, 'wb_carbon' => 13, 'wb_co2' => 14], 'last_row' => 94],
-        'lokasi 3' => ['code' => 'L3', 'farmer_name' => 'Kelompok 3', 'date' => '2026-06-10',
+        'lokasi 3' => ['code' => 'L3', 'farmer_name' => 'Petani Lokasi 3', 'date' => '2026-06-10',
             'col' => ['no' => 1, 'nama' => 2, 'gps' => 3, 'h' => 6, 'dbh' => 7, 'rho' => 11,
                 'wb_agb' => 12, 'wb_bgb' => 13, 'wb_total' => 14, 'wb_carbon' => 15, 'wb_co2' => 16], 'last_row' => 33],
     ];
