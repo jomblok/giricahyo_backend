@@ -56,39 +56,31 @@ class TreeAdoption extends Model
 
     // Harga resmi per tingkat/paket — satu sumber kebenaran di backend,
     // TIDAK PERNAH dipercaya dari input client (sama seperti total_amount di
-    // CarbonFundController::storeIncome()). Angka mengikuti PDF "Penguatan
-    // Manajemen Bisnis Karbon": Basic Carbon 3 tingkat, Tree Adoption 3
-    // ukuran (harga tetap, tanpa tier terpisah), Carbon Tourism Experience
-    // dan ESG/CSR Partnership masing-masing diberi RENTANG harga di PDF —
-    // yang disimpan di sini adalah BATAS BAWAH tiap rentang sebagai angka
-    // tunggal yang pasti.
+    // CarbonFundController::storeIncome()). Angka mengikuti Tarif v2
+    // "Carbon Fund dan Penentuan Tarif Paket" Tabel 3.2 (Nov 2026): hanya
+    // Basic Carbon Contribution dan Tree Adoption Package yang dijual.
     //
-    // Kunci tier SENGAJA unik lintas seluruh paket (small/standard/plus,
-    // half_day/full_day/premium, bronze/silver/gold/platinum) supaya lookup
-    // ini bisa tetap satu tabel datar tanpa perlu mencocokkan package_name
-    // yang string-nya bisa berubah-ubah (mis. Basic Carbon meng-encode tier
-    // & harga ke dalam package_name itu sendiri).
+    // Kunci tier unik lintas paket (small/standard/plus, tree_1/2/3) supaya
+    // lookup cukup satu tabel datar tanpa mencocokkan package_name.
     private const TIER_PRICES = [
-        // Package 1 — Basic Carbon Contribution (lib/basicCarbon.js)
-        'small'    => 20000,
-        'standard' => 50000,
-        'plus'     => 100000,
+        // Package 1 — Basic Carbon Contribution (lib/basicCarbon.js).
+        // Tarif v2 "Carbon Fund dan Penentuan Tarif Paket" Tabel 3.2 (Nov 2026).
+        'small'    => 260000,
+        'standard' => 610000,
+        'plus'     => 870000,
         // Package 2 — Tree Adoption (halaman 13 PDF). Harga PASTI, bukan
         // rentang. Sebelumnya ketiga ukuran ini hanya ada di
         // FIXED_PACKAGE_PRICES di bawah dan dikenali lewat NAMA paketnya,
         // sehingga Tree Adoption jadi satu-satunya paket tanpa tingkat.
-        'tree_1'   => 150000,
+        // Tarif v2 Tabel 3.2: TAP Dasar (1 pohon + 1 bibit), TAP Plus
+        // (2 pohon + 3 bibit), TAP Premium (3 pohon + 5 bibit).
+        'tree_1'   => 1240000,
+        'tree_2'   => 1365000,
+        'tree_3'   => 1500000,
+        // Tingkat LAMA (5 & 10 pohon) tidak dijual lagi, tetapi dipertahankan
+        // agar sertifikat yang sudah terbit tetap bisa ditampilkan/diperpanjang.
         'tree_5'   => 700000,
         'tree_10'  => 1300000,
-        // Package 3 — Carbon Tourism Experience (batas bawah tiap rentang)
-        'half_day' => 250000,
-        'full_day' => 500000,
-        'premium'  => 1000000,
-        // Package 4 — ESG/CSR Partnership (batas bawah tiap rentang)
-        'bronze'   => 5000000,
-        'silver'   => 25000000,
-        'gold'     => 100000000,
-        'platinum' => 500000000,
     ];
 
     // Nama paket Tree Adoption gaya LAMA, dari sebelum ketiga ukurannya
@@ -111,21 +103,13 @@ class TreeAdoption extends Model
 
     // ── Masa berlaku sertifikat ──────────────────────────────────────────────
     //
-    // ANGKA SEMENTARA — ditetapkan agar fitur masa berlaku bisa berjalan untuk
-    // SEMUA paket, bukan hanya Basic Carbon. Koperasi perlu memastikan/mengubah
-    // durasinya sesuai kesepakatan yang sebenarnya; cukup ubah di tabel ini,
-    // tidak ada tempat lain yang menyimpan durasi.
-    //
-    // Alasan angka yang dipilih:
-    //   Basic Carbon  — sudah ditetapkan sebelumnya (1/3/6 bulan)
-    //   Tree Adoption — 12 bulan, adopsi pohon lazimnya per tahun
-    //   Carbon Tourism— 12 bulan, kunjungannya boleh ditukar dalam setahun
-    //   ESG Partnership — 12 bulan, kemitraan korporat umumnya kontrak tahunan
+    // Masa kontrak per tingkat menurut Tarif v2 Tabel 3.2. Cukup ubah di tabel
+    // ini; tidak ada tempat lain yang menyimpan durasi.
     private const TIER_MONTHS = [
-        'small' => 1, 'standard' => 3, 'plus' => 6,
-        'tree_1' => 12, 'tree_5' => 12, 'tree_10' => 12,
-        'half_day' => 12, 'full_day' => 12, 'premium' => 12,
-        'bronze' => 12, 'silver' => 12, 'gold' => 12, 'platinum' => 12,
+        // Masa kontrak menurut Tarif v2 Tabel 3.2.
+        'small' => 1, 'standard' => 2, 'plus' => 3,
+        'tree_1' => 6, 'tree_2' => 9, 'tree_3' => 12,
+        'tree_5' => 12, 'tree_10' => 12,   // tingkat lama
     ];
 
     private const FIXED_PACKAGE_MONTHS = [

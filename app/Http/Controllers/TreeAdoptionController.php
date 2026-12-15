@@ -41,7 +41,7 @@ class TreeAdoptionController extends Controller
     private const BUYER_SELF_SERVE_LEGACY = 'Tree Adoption — 1 Pohon';
 
     /** Tingkatan yang boleh dipilih buyer tanpa lewat koperasi. */
-    private const BUYER_SELF_SERVE_TIERS = ['tree_1', 'tree_5', 'tree_10'];
+    private const BUYER_SELF_SERVE_TIERS = ['tree_1', 'tree_2', 'tree_3'];
 
     // GET /api/adoptions — admin saja
     public function index(): JsonResponse
@@ -145,6 +145,18 @@ class TreeAdoptionController extends Controller
         }
         $validated = $request->validate($rules, $pesan);
 
+        // Hanya dua paket yang dijual (Tarif v2): Basic Carbon Contribution dan
+        // Tree Adoption Package. Tingkatnya wajib dikenal, supaya harga dan
+        // masa berlaku tidak pernah kosong. Carbon Tourism & ESG/CSR dihapus.
+        $tierDikenal = TreeAdoption::resolvePrice($validated['package_name'], $validated['package_tier'] ?? null) !== null;
+        $paketDijual = str_starts_with($validated['package_name'], 'Basic Carbon Contribution')
+            || $validated['package_name'] === self::BUYER_SELF_SERVE_PACKAGE;
+        if (! $isBuyer && (! $paketDijual || ! $tierDikenal)) {
+            throw ValidationException::withMessages([
+                'package_name' => ['Paket tidak tersedia. Pilih Basic Carbon Contribution atau Tree Adoption Package beserta tingkatnya.'],
+            ]);
+        }
+
         if ($isBuyer) {
             $nama = $validated['package_name'];
             $tier = $validated['package_tier'] ?? null;
@@ -153,7 +165,7 @@ class TreeAdoptionController extends Controller
 
             if (! $namaBoleh) {
                 throw ValidationException::withMessages([
-                    'package_name' => ['Paket "' . $nama . '" hanya bisa diterbitkan koperasi. Hubungi pengurus untuk Carbon Tourism dan ESG/CSR, karena harganya dirundingkan per kesepakatan.'],
+                    'package_name' => ['Paket "' . $nama . '" hanya bisa diterbitkan koperasi. Hubungi pengurus koperasi.'],
                 ]);
             }
 
@@ -161,7 +173,7 @@ class TreeAdoptionController extends Controller
             // tidak bisa ditentukan dan sertifikat terbit tanpa nilai.
             if ($nama === self::BUYER_SELF_SERVE_PACKAGE && ! in_array($tier, self::BUYER_SELF_SERVE_TIERS, true)) {
                 throw ValidationException::withMessages([
-                    'package_tier' => ['Pilih jumlah pohon: 1, 5, atau 10.'],
+                    'package_tier' => ['Pilih paket TAP Dasar, TAP Plus, atau TAP Premium.'],
                 ]);
             }
 
