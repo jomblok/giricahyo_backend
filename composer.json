@@ -6,7 +6,7 @@
         "carbon",
         "giricahyo"
     ],
-    "license": "MIT",
+    "license": "proprietary",
     "require": {
         "php": "^8.2",
         "ext-ctype": "*",
