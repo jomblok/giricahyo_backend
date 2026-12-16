@@ -336,14 +336,14 @@ class TreeController extends Controller
             // Pola ini sudah dipakai TreeReportController pada planted_date;
             // lima field tanggal lain tertinggal tanpa batas sama sekali.
             'measurement_date' => 'nullable|date|before_or_equal:today',
-            'dbh_cm'           => 'nullable|numeric|min:0.1|max:1000',
+            'dbh_cm'           => 'nullable|numeric|min:0.1|max:999',
             'height_m'         => 'nullable|numeric|min:0.1|max:150',
         ], [
             'measurement_date.before_or_equal' => 'Tanggal pengukuran tidak boleh setelah hari ini.',
             'photo_url.required' => 'Isi tautan foto atau unggah gambar.',
             'photo_url.max'      => 'Foto terlalu besar. Perkecil fotonya lalu coba lagi.',
             'photo_url.regex'    => 'Foto harus berupa tautan atau gambar yang diunggah.',
-            'dbh_cm.max'         => 'Diameter di luar batas wajar (maksimal 1000 cm).',
+            'dbh_cm.max'         => 'Diameter di luar batas wajar (maksimal 999 cm).',
             'height_m.max'       => 'Tinggi pohon di luar batas wajar (maksimal 150 m).',
         ]);
 
@@ -518,8 +518,9 @@ class TreeController extends Controller
         $validated = $request->validate([
             'farmer_id'    => 'required|exists:farmers,id',
             'species'      => 'required|string|max:50',
-            'dbh_cm'       => 'required|numeric|min:0.1',
-            'height_m'     => 'required|numeric|min:0.1',
+            // Kolomnya decimal(5,2): 1000 cm ke atas ditolak MySQL sebagai galat 500.
+            'dbh_cm'       => 'required|numeric|min:0.1|max:999',
+            'height_m'     => 'required|numeric|min:0.1|max:150',
             'density_rho'  => 'required|numeric|min:0.1|max:1.5',
             'latitude'     => 'required|numeric|between:-90,90',
             'longitude'    => 'required|numeric|between:-180,180',
@@ -535,7 +536,9 @@ class TreeController extends Controller
             'farmer_id.required'  => 'Pilih petani.',
             'species.required'    => 'Pilih jenis pohon.',
             'dbh_cm.required'     => 'Isi diameter batang.',
+            'dbh_cm.max'          => 'Diameter di luar batas wajar (maksimal 999 cm).',
             'height_m.required'    => 'Isi tinggi pohon.',
+            'height_m.max'        => 'Tinggi pohon di luar batas wajar (maksimal 150 m).',
             'density_rho.required'=> 'Isi kepadatan kayu.',
             'planted_date.before_or_equal' => 'Tanggal tanam tidak boleh setelah hari ini.',
             'latitude.between'    => 'Lintang harus antara -90 dan 90.',
@@ -589,7 +592,7 @@ class TreeController extends Controller
 
     // PATCH /api/trees/{id}/health — update status kesehatan
     /**
-     * PATCH /api/trees/{id} — koreksi data pohon. Admin saja.
+     * PATCH /api/trees/{id} — koreksi data pohon. Kopdes saja.
      *
      * Sebelum ini pohon bisa dibuat, dihapus, diubah kondisinya, dan diukur
      * ulang lewat foto — tapi salah ketik jenis, salah petani, atau koordinat
@@ -664,8 +667,8 @@ class TreeController extends Controller
 
         $validated = $request->validate([
             'farmer_id'     => 'sometimes|required|exists:farmers,id',
-            'species'       => 'sometimes|required|string|max:100',
-            'dbh_cm'        => 'sometimes|required|numeric|min:0.1|max:1000',
+            'species'       => 'sometimes|required|string|max:50',
+            'dbh_cm'        => 'sometimes|required|numeric|min:0.1|max:999',
             'height_m'      => 'sometimes|required|numeric|min:0.1|max:150',
             'density_rho'   => 'sometimes|required|numeric|min:0.1|max:1.5',
             'latitude'      => 'sometimes|required|numeric|between:-90,90',
@@ -674,7 +677,7 @@ class TreeController extends Controller
             'planted_date'  => 'sometimes|required|date|before_or_equal:today',
         ], [
             'farmer_id.exists'             => 'Petani tidak ditemukan.',
-            'dbh_cm.max'                   => 'Diameter di luar batas wajar (maksimal 1000 cm).',
+            'dbh_cm.max'                   => 'Diameter di luar batas wajar (maksimal 999 cm).',
             'height_m.max'                 => 'Tinggi pohon di luar batas wajar (maksimal 150 m).',
             'density_rho.min'              => 'Kepadatan kayu harus antara 0,1 dan 1,5.',
             'density_rho.max'              => 'Kepadatan kayu harus antara 0,1 dan 1,5.',

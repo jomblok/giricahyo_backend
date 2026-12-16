@@ -26,7 +26,7 @@ class SpeciesController extends Controller
             // bisa dibaca. Angkanya disamakan dengan update() di bawah, yang
             // sudah punya batas — dua jalur yang menulis kolom sama tidak
             // boleh punya aturan berbeda.
-            'name'            => 'required|string|max:100|unique:species,name',
+            'name'            => 'required|string|max:50|unique:species,name',
             // Wajib (keputusan rapat koperasi): nama latin dicetak di
             // sertifikat, dan jenis tanpa nama latin tidak bisa diverifikasi.
             'scientific_name' => 'required|string|max:150',
@@ -39,7 +39,7 @@ class SpeciesController extends Controller
         ], [
             'name.required'        => 'Isi nama jenis pohon.',
             'scientific_name.required' => 'Isi nama ilmiah.',
-            'name.max'             => 'Nama jenis pohon maksimal 100 huruf.',
+            'name.max'             => 'Nama jenis pohon maksimal 50 huruf.',
             'name.unique'          => 'Nama jenis pohon ini sudah ada.',
             'density_rho.required' => 'Isi kepadatan kayu.',
             'density_rho.min'      => 'Kepadatan kayu harus antara 0,1 dan 1,5.',
@@ -88,7 +88,7 @@ class SpeciesController extends Controller
         $species = Species::findOrFail($id);
 
         $validated = $request->validate([
-            'name'            => 'required|string|max:100|unique:species,name,' . $species->id,
+            'name'            => 'required|string|max:50|unique:species,name,' . $species->id,
             // Wajib (keputusan rapat koperasi): nama latin dicetak di
             // sertifikat, dan jenis tanpa nama latin tidak bisa diverifikasi.
             'scientific_name' => 'required|string|max:150',
@@ -101,6 +101,7 @@ class SpeciesController extends Controller
         ], [
             'name.required'        => 'Isi nama jenis pohon.',
             'scientific_name.required' => 'Isi nama ilmiah.',
+            'name.max'             => 'Nama jenis pohon maksimal 50 huruf.',
             'name.unique'          => 'Nama jenis pohon ini sudah ada.',
             'density_rho.required' => 'Isi kepadatan kayu.',
             'density_rho.min'      => 'Kepadatan kayu harus antara 0,1 dan 1,5.',

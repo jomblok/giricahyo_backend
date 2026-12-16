@@ -505,6 +505,6 @@ class TreeReportController extends Controller
             'reviewed_at' => now(),
         ]);
 
-        return ['pesan' => "Pohon {$tree->id} terdaftar, menyerap " . number_format($hitung['co2_eq_kg'], 2) . ' kg CO₂.'];
+        return ['pesan' => "Pohon {$tree->id} terdaftar, menyerap " . number_format($hitung['co2_eq_kg'], 2, ',', '.') . ' kg CO₂.'];
     }
 }

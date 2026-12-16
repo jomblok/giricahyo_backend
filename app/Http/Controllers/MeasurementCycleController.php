@@ -28,6 +28,12 @@ class MeasurementCycleController extends Controller
         if ($farmerId) {
             $pohon->where('farmer_id', $farmerId);
         }
+        // Pohon yang baru terdata SETELAH periode berakhir tidak ikut dihitung;
+        // kalau ikut, periode yang sudah 100% turun lagi tiap ada pohon baru.
+        // created_at tidak dipakai: survei pertama diimpor sesudah periodenya.
+        $pohon->whereNotIn('id', CarbonMeasurement::select('tree_id')
+            ->groupBy('tree_id')
+            ->havingRaw('MIN(measurement_date) > ?', [$siklus->ends_on->toDateString()]));
         $idPohon = $pohon->pluck('id');
         $total   = $idPohon->count();
 
@@ -39,6 +45,8 @@ class MeasurementCycleController extends Controller
                 $siklus->starts_on->toDateString(),
                 $siklus->ends_on->toDateString(),
             ])
+            // Membetulkan data salah ketik bukan pengukuran di lapangan.
+            ->where(fn ($q) => $q->whereNull('source')->orWhereNotIn('source', ['koreksi_kopdes', 'koreksi_admin']))
             ->distinct('tree_id')
             ->count('tree_id');
 
@@ -48,6 +56,24 @@ class MeasurementCycleController extends Controller
             'sisa'   => max(0, $total - $sudah),
             'persen' => $total > 0 ? round($sudah / $total * 100, 1) : 0.0,
         ];
+    }
+
+    /**
+     * Pesan galat kalau rentang tanggalnya bertumpuk dengan periode lain.
+     * Pengukuran dicocokkan lewat tanggal, jadi rentang yang bertumpuk membuat
+     * satu pengukuran terhitung di dua periode. Yang dibatalkan diabaikan.
+     */
+    private function bertumpuk(string $mulai, string $selesai, ?int $kecualiId = null): ?string
+    {
+        $lain = MeasurementCycle::where('status', '!=', 'dibatalkan')
+            ->when($kecualiId, fn ($q) => $q->where('id', '!=', $kecualiId))
+            ->whereDate('starts_on', '<=', $selesai)
+            ->whereDate('ends_on', '>=', $mulai)
+            ->first();
+
+        return $lain
+            ? "Tanggalnya bertumpuk dengan {$lain->name} ({$lain->starts_on->format('d/m/Y')} – {$lain->ends_on->format('d/m/Y')}). Pilih tanggal lain."
+            : null;
     }
 
     // GET /api/measurement-cycles
@@ -107,6 +133,10 @@ class MeasurementCycleController extends Controller
             'ends_on.after_or_equal' => 'Tanggal selesai harus sama atau setelah tanggal mulai.',
         ]);
 
+        if ($pesan = $this->bertumpuk($validated['starts_on'], $validated['ends_on'])) {
+            return response()->json(['message' => $pesan], 422);
+        }
+
         $siklus = MeasurementCycle::create([
             ...$validated,
             'status'          => 'berjalan',
@@ -150,6 +180,14 @@ class MeasurementCycleController extends Controller
             return response()->json([
                 'message' => 'Tanggal selesai harus sama atau setelah tanggal mulai.',
             ], 422);
+        }
+
+        // Hanya saat tanggalnya diubah atau periode batal dihidupkan lagi, supaya
+        // periode lama yang telanjur bertumpuk tetap bisa ditandai selesai.
+        $status = $validated['status'] ?? $siklus->status;
+        $perluCek = isset($validated['starts_on']) || isset($validated['ends_on']) || $siklus->status === 'dibatalkan';
+        if ($status !== 'dibatalkan' && $perluCek && ($pesan = $this->bertumpuk($mulai, $selesai, $siklus->id))) {
+            return response()->json(['message' => $pesan], 422);
         }
 
         $siklus->update($validated);
