@@ -61,7 +61,8 @@ Daftar lengkapnya ada di [composer.json](composer.json).
 
 ## Tangkapan layar
 
-TODO: tambahkan screenshot
+Backend tidak punya tampilan sendiri. Tangkapan layar aplikasinya ada di
+[README frontend](https://github.com/jomblok/giricahyo_frontend#tangkapan-layar).
 
 ## Mulai cepat
 
