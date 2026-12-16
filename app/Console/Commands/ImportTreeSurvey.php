@@ -226,7 +226,7 @@ class ImportTreeSurvey extends Command
 
         Farmer::create([
             'id' => $farmerId, 'name' => $name, 'group_coop' => "Lokasi {$groupSuffix}",
-            'address' => 'Desa Griya Jati Rasa, Purwosari, Gunungkidul', 'status' => 'active',
+            'address' => 'Desa Giricahyo, Purwosari, Gunungkidul', 'status' => 'active',
         ]);
 
         $lastAcc = Account::orderByDesc('id')->value('id'); // format ACC001, ...

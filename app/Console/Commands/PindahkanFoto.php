@@ -35,7 +35,7 @@ class PindahkanFoto extends Command
         $uji    = (bool) $this->option('uji');
         $awalanTujuan = rtrim($tujuan->url(''), '/');
 
-        $opsi = ['ContentType' => 'image/webp', 'CacheControl' => 'public, max-age=31536000, immutable'];
+        $opsi = ['ContentType' => 'image/webp', 'CacheControl' => 'public, max-age=86400'];
         $hitung = ['dipindah' => 0, 'sudah' => 0, 'bukan_milik_kita' => 0, 'berkas_hilang' => 0];
 
         TreePhoto::query()->select(['id', 'photo_url'])->orderBy('id')

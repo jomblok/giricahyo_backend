@@ -144,7 +144,7 @@ class FarmerController extends Controller
             'name'       => $farmer->name,
             'group_coop' => $farmer->group_coop,
             // Alamat desa, bukan alamat rumah — isinya memang tingkat desa
-            // ("Desa Griya Jati Rasa, Purwosari, Gunungkidul").
+            // ("Desa Giricahyo, Purwosari, Gunungkidul").
             'address'    => $farmer->address,
             'status'     => $farmer->status,
             'tree_count' => (clone $pohon)->count(),

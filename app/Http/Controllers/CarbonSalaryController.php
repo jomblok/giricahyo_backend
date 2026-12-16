@@ -10,6 +10,7 @@ use App\Models\Notification;
 use App\Models\Account;
 use App\Models\Tree;
 use App\Support\Audit;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -69,6 +70,7 @@ class CarbonSalaryController extends Controller
     {
         $request->validate([
             'period'      => 'required|string|regex:/^\d{4}-Q[1-4]$/',
+            'preview'     => 'nullable|boolean',
             'incentives'  => 'nullable|array',
             'incentives.*.social'        => 'nullable|numeric|min:0|max:100',
             'incentives.*.ecological'    => 'nullable|numeric|min:0|max:100',
@@ -86,7 +88,20 @@ class CarbonSalaryController extends Controller
         // Tabel itu masih menyimpan pembagian atas Rp 15.000.000 dari seeder
         // sementara pemasukan sungguhan jauh lebih kecil — menghitung gaji dari
         // sana berarti menjanjikan uang yang tidak ada.
-        $totalDana = (float) CarbonFundIncome::sum('total_amount');
+        //
+        // Hanya dana kuartal itu sendiri. Dulu seluruh dana sejak awal dipakai
+        // di setiap kuartal, jadi uang yang sama dibagikan berulang.
+        [$tahun, $kuartal] = explode('-Q', $periode);
+        $awal      = Carbon::create((int) $tahun, ((int) $kuartal - 1) * 3 + 1, 1);
+        $totalDana = (float) CarbonFundIncome::whereBetween('date', [
+            $awal->toDateString(), $awal->copy()->endOfQuarter()->toDateString(),
+        ])->sum('total_amount');
+
+        if ($totalDana <= 0) {
+            return response()->json([
+                'message' => "Belum ada dana masuk pada periode {$periode}. Gaji belum bisa dihitung.",
+            ], 422);
+        }
 
         // Persentase alokasi untuk gaji TETAP dibaca dari fund_distribution:
         // itu kebijakan koperasi, dan persentasenya memang sah disimpan.
@@ -110,6 +125,19 @@ class CarbonSalaryController extends Controller
         }
 
         $totalCo2 = (float) $perPetani->sum('co2');
+
+        // Pratinjau untuk dialog konfirmasi: menghitung tanpa menyimpan dan tanpa
+        // memberi tahu petani.
+        if ($request->boolean('preview')) {
+            return response()->json([
+                'period'        => $periode,
+                'dana_masuk'    => round($totalDana, 2),
+                'dana_gaji'     => round($danaGaji, 2),
+                'persen'        => $persenGaji,
+                'jumlah_petani' => $perPetani->count(),
+                'sudah_ada'     => CarbonSalary::where('period', $periode)->exists(),
+            ]);
+        }
 
         $hasil = DB::transaction(function () use ($perPetani, $totalCo2, $danaGaji, $periode, $insentif) {
             CarbonSalary::where('period', $periode)->delete();

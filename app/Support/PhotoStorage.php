@@ -126,10 +126,10 @@ class PhotoStorage
 
         [$tampil, $kecil] = self::olah($biner, $tipeAsli);
 
-        // Nama berkas tidak pernah dipakai ulang, jadi peramban dan CDN boleh
-        // menyimpannya setahun penuh tanpa bertanya lagi. Opsi ini dibaca
-        // oleh R2; disk lokal mengabaikannya.
-        $opsi = ['ContentType' => 'image/webp', 'CacheControl' => 'public, max-age=31536000, immutable'];
+        // Salinan di peramban dan CDN disimpan paling lama sehari. Dulu setahun,
+        // sehingga foto yang sudah dihapus masih terbuka lewat tautan lamanya.
+        // Opsi ini dibaca oleh R2; disk lokal mengabaikannya.
+        $opsi = ['ContentType' => 'image/webp', 'CacheControl' => 'public, max-age=86400'];
         self::disk()->put(self::FOLDER . '/' . $dasar, $tampil, $opsi);
         self::disk()->put(self::FOLDER . '/' . self::KECIL . '/' . $dasar, $kecil, $opsi);
 

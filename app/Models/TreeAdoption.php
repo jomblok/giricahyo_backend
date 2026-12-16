@@ -8,11 +8,12 @@ class TreeAdoption extends Model
     protected $table    = 'tree_adoptions';
     protected $fillable = [
         'tree_id','buyer_id','buyer_name','adopted_date','package_name','package_tier',
-        'price','certificate_no','verified_at','verified_by','expires_at',
+        'price','certificate_no','verified_at','verified_by','expires_at','renewal_requested_at',
     ];
     protected $casts = [
         'price'       => 'decimal:2',
         'verified_at' => 'datetime',
+        'renewal_requested_at' => 'datetime',
         'expires_at'  => 'date:Y-m-d',   // tanggal kalender murni: tanpa ini terserialisasi ISO-UTC dan bergeser sehari
     ];
 

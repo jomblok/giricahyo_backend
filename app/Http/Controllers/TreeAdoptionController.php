@@ -257,7 +257,8 @@ class TreeAdoptionController extends Controller
                 ]);
             }
 
-            Audit::catat('adoption.create', "Menerbitkan sertifikat {$adoption->certificate_no} untuk {$buyer->name}", 'adoption', (string) $adoption->id, [
+            $kerja = $account->role === 'admin' ? 'Menerbitkan' : 'Mengajukan';
+            Audit::catat('adoption.create', "{$kerja} sertifikat {$adoption->certificate_no} untuk {$buyer->name}", 'adoption', (string) $adoption->id, [
                 'tree_id'      => $adoption->tree_id,
                 'package_name' => $adoption->package_name,
                 'price'        => $price,
@@ -418,13 +419,42 @@ class TreeAdoptionController extends Controller
             ], 422);
         }
 
+        // Pendukung hanya MEMINTA. Masa berlaku dan dana masuk baru berubah
+        // setelah admin memeriksa pembayarannya; kalau tidak, satu ketukan
+        // mencatat uang yang belum tentu pernah diterima koperasi.
+        if ($account->role === 'buyer') {
+            $berubah = TreeAdoption::whereKey($adoption->id)->whereNull('renewal_requested_at')
+                ->update(['renewal_requested_at' => now()]);
+
+            if ($berubah === 0) {
+                return response()->json([
+                    'message' => 'Permintaan perpanjangan sudah dikirim. Tunggu Koperasi GJR memeriksa pembayarannya.',
+                ], 422);
+            }
+
+            Audit::catat('adoption.renew_request', "Meminta perpanjangan sertifikat {$adoption->certificate_no}", 'adoption', (string) $adoption->id);
+            Notification::kirimKeRole(
+                'admin',
+                'minta_perpanjangan',
+                'Permintaan perpanjangan sertifikat',
+                "{$adoption->buyer_name} meminta perpanjangan {$adoption->certificate_no}. Periksa pembayarannya.",
+                '/sertifikat'
+            );
+
+            return response()->json([
+                'message'  => 'Permintaan perpanjangan terkirim. Masa berlaku bertambah setelah Koperasi GJR memeriksa pembayaran.',
+                'adoption' => $adoption->fresh(),
+            ]);
+        }
+
         $price = $rencana['price'];
 
         return DB::transaction(function () use ($adoption, $price, $rencana) {
             $habisBaru = $rencana['habis_baru'];
+            $tanggal   = $habisBaru->copy()->locale('id')->translatedFormat('j F Y');
 
             $habisLama = $adoption->expires_at?->toDateString();
-            $adoption->update(['expires_at' => $habisBaru->toDateString()]);
+            $adoption->update(['expires_at' => $habisBaru->toDateString(), 'renewal_requested_at' => null]);
 
             Audit::catat('adoption.renew', "Memperpanjang sertifikat {$adoption->certificate_no} sampai {$habisBaru->toDateString()}", 'adoption', (string) $adoption->id, [
                 'expires_at_lama' => $habisLama,
@@ -446,16 +476,16 @@ class TreeAdoptionController extends Controller
                 ]);
             }
 
-            \App\Models\Notification::kirimKeRole(
-                'admin',
+            Notification::kirim(
+                Account::where('role', 'buyer')->where('linked_id', $adoption->buyer_id)->value('id'),
                 'sertifikat_diperpanjang',
                 'Sertifikat diperpanjang',
-                "{$adoption->buyer_name} memperpanjang {$adoption->certificate_no} sampai {$habisBaru->toDateString()}.",
-                '/sertifikat'
+                "Sertifikat {$adoption->certificate_no} diperpanjang sampai {$tanggal}.",
+                '/dukungan'
             );
 
             return response()->json([
-                'message'    => "Sertifikat {$adoption->certificate_no} diperpanjang sampai {$habisBaru->translatedFormat('j F Y')}.",
+                'message'    => "Sertifikat {$adoption->certificate_no} diperpanjang sampai {$tanggal}.",
                 'adoption'   => $adoption->fresh(),
                 'expires_at' => $habisBaru->toDateString(),
             ]);
@@ -514,7 +544,9 @@ class TreeAdoptionController extends Controller
         $query = TreeAdoption::with('tree:id,species')
             ->whereNotNull('expires_at')
             ->whereNotNull('verified_at')
-            ->whereDate('expires_at', '<=', $batas)
+            // Permintaan perpanjangan selalu ikut, sejauh apa pun tanggal
+            // habisnya, supaya tidak luput dari admin.
+            ->where(fn ($q) => $q->whereDate('expires_at', '<=', $batas)->orWhereNotNull('renewal_requested_at'))
             ->orderBy('expires_at');
 
         if ($account->role === 'buyer') {

@@ -639,6 +639,7 @@ class TreeController extends Controller
         // klien adalah pekerjaan yang tidak perlu ada.
         $deret = CarbonMeasurement::where('tree_id', $tree->id)
             ->orderBy('measurement_date')
+            ->orderBy('id')
             ->limit(200)
             // Masukan ikut dikirim, bukan cuma hasilnya: itulah yang membuat
             // setiap angka karbon bisa ditelusuri balik ke apa yang diukur
